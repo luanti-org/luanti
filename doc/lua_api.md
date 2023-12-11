@@ -6583,6 +6583,8 @@ Utilities
       get_all_craft_recipes_fuel = true,
       -- Whether `core.get_all_craft_recipes` may return the `replacements` field (5.17.0)
       get_all_craft_recipes_replacements = true,
+      -- set_lighting support sky_light table (5.19.0)
+      sky_light = true,
   }
   ```
 
@@ -10142,7 +10144,18 @@ You **must not** mix names and track numbers to refer to the same animation.
         * `ao_gamma`: Strength of node ambient-occlusion shading. Lower is darker, Higher is lighter.
           * Recommended range: from 0.25 to 3.0, default: 1.8
           * A value of 0.0 will disable this shading entirely.
-
+      * `sky_light` is a table that controls calculation of sun light color.
+        `sun_color = color_offset + color_ratio_coef*daynight_ratio` where `daynight_ratio` is not linear to day time.
+        Result color lesser or equal to 0.0 means no color in light.
+        Result color greater or equal to 1.0 means full color in light.
+        * `color_offset` is a table that controls red, green and blue color offsets.
+          * `r` (default: `-0.04`)
+          * `g` (default: `-0.04`)
+          * `b` (default: `0.078`)
+        * `color_ratio_coef` is a table that controls red, green and blue color ration coefficients.
+          * `r` (default: `0.001`)
+          * `g` (default: `0.001`)
+          * `b` (default: `0.00098`)
 * `get_lighting()`: returns the current state of lighting for the player.
     * Result is a table with the same fields as `light_definition` in `set_lighting`.
 * `respawn()`: Respawns the player using the same mechanism as the death screen,
