@@ -1,4 +1,5 @@
 // Copyright (C) 2002-2012 Nikolaus Gebhardt
+// Copyright (C) 2025 Luanti contributors
 // This file is part of the "Irrlicht Engine".
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 
@@ -21,6 +22,9 @@
 #ifdef _IRR_USE_SDL3_
 #include <SDL3/SDL_version.h>
 #include <SDL3/SDL_messagebox.h>
+#if TARGET_OS_IPHONE
+#include <SDL3/SDL_events.h>
+#endif
 #else
 #include <SDL_video.h>
 #include <SDL_messagebox.h>
@@ -36,6 +40,13 @@
 #endif
 
 #include "CSDLManager.h"
+
+#ifdef _IRR_COMPILE_WITH_ANGLE_ON_APPLE_
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
+#endif
 
 #ifndef _IRR_USE_SDL3_
 	// SDL2 backwards compatibility for things that were renamed in SDL3.
@@ -106,6 +117,19 @@
 #endif
 
 static int SDLDeviceInstances = 0;
+
+#if TARGET_OS_IPHONE
+bool CIrrDeviceSDL::iosEventWatch(void *userdata, SDL_Event *event)
+{
+	auto *device = static_cast<CIrrDeviceSDL *>(userdata);
+	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
+		device->IsInBackground = true;
+	} else if (event->type == SDL_EVENT_WILL_ENTER_FOREGROUND) {
+		device->IsInBackground = false;
+	}
+	return 1;
+}
+#endif
 
 bool CIrrDeviceSDL::keyIsKnownSpecial(EKEY_CODE irrlichtKey)
 {
@@ -423,6 +447,9 @@ CIrrDeviceSDL::CIrrDeviceSDL(const SIrrlichtCreationParameters &param) :
 			os::Printer::log("Unable to initialize SDL", SDL_GetError(), ELL_ERROR);
 			Close = true;
 		}
+#if TARGET_OS_IPHONE
+		SDL_AddEventWatch(iosEventWatch, this);
+#endif
 	}
 
 	// create keymap
@@ -467,13 +494,40 @@ CIrrDeviceSDL::~CIrrDeviceSDL()
 	for (const auto &p: gamepads)
 		SDL_CloseGamepad(p.second);
 #endif
+#ifndef _IRR_COMPILE_WITH_ANGLE_ON_APPLE_
 	if (Window && Context) {
 		SDL_GL_MakeCurrent(Window, NULL);
 		SDL_GL_DestroyContext(Context);
 	}
+#else
+	if (Display != EGL_NO_DISPLAY) {
+		eglMakeCurrent(Display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	}
+
+	if (Surface != EGL_NO_SURFACE) {
+		eglDestroySurface(Display, Surface);
+	}
+	if (Context != EGL_NO_CONTEXT) {
+		eglDestroyContext(Display, Context);
+	}
+	if (Display != EGL_NO_DISPLAY) {
+		eglTerminate(Display);
+	}
+	if (View) {
+		SDL_Metal_DestroyView(View);
+	}
+#endif
 	if (Window) {
 		SDL_DestroyWindow(Window);
 	}
+
+#if TARGET_OS_IPHONE
+#ifdef _IRR_USE_SDL3_
+	SDL_RemoveEventWatch(iosEventWatch, this);
+#else
+	SDL_DelEventWatch(iosEventWatch, this);
+#endif
+#endif
 
 	if (--SDLDeviceInstances == 0) {
 		SDL_Quit();
@@ -587,11 +641,12 @@ bool CIrrDeviceSDL::createWindow()
 	return false;
 }
 
-bool CIrrDeviceSDL::createWindowWithContext()
+u32 CIrrDeviceSDL::createWindowWithContextFlagsPreset()
 {
 	u32 SDL_Flags = 0;
 	SDL_Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
+#if !TARGET_OS_IPHONE
 #ifndef _IRR_USE_SDL3_
 	SDL_Flags |= getFullscreenFlag(CreationParams.Fullscreen);
 #endif
@@ -599,11 +654,13 @@ bool CIrrDeviceSDL::createWindowWithContext()
 		SDL_Flags |= SDL_WINDOW_RESIZABLE;
 	if (CreationParams.WindowMaximized)
 		SDL_Flags |= SDL_WINDOW_MAXIMIZED;
-	SDL_Flags |= SDL_WINDOW_OPENGL;
-
-	SDL_GL_ResetAttributes();
+#endif
+	return SDL_Flags;
+}
 
 #ifdef _IRR_EMSCRIPTEN_PLATFORM_
+bool CIrrDeviceSDL::createWindowWithContextEmscripten()
+{
 	if (Width != 0 || Height != 0)
 		emscripten_set_canvas_size(Width, Height);
 	else {
@@ -635,7 +692,107 @@ bool CIrrDeviceSDL::createWindowWithContext()
 	logAttributes();
 
 	return true;
-#else // !_IRR_EMSCRIPTEN_PLATFORM_
+}
+#elif defined(_IRR_COMPILE_WITH_ANGLE_ON_APPLE_)
+bool CIrrDeviceSDL::createWindowWithContextAppleANGLE()
+{
+	u32 SDL_Flags = createWindowWithContextFlagsPreset();
+	SDL_Flags |= SDL_WINDOW_METAL;
+
+#ifdef _IRR_USE_SDL3_
+	Window = SDL_CreateWindow("", Width, Height, SDL_Flags);
+#else
+	Window = SDL_CreateWindow("", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, Width, Height, SDL_Flags);
+#endif
+	if (!Window) {
+		os::Printer::log("Could not create window", SDL_GetError(), ELL_WARNING);
+		return false;
+	}
+
+	auto metal_view = SDL_Metal_CreateView(Window);
+	auto metal_layer = SDL_Metal_GetLayer(metal_view);
+
+	EGLAttrib egl_display_attribs[] = {
+		EGL_PLATFORM_ANGLE_TYPE_ANGLE, EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE,
+		EGL_POWER_PREFERENCE_ANGLE, EGL_HIGH_POWER_ANGLE,
+		EGL_NONE
+	};
+
+	Display = eglGetPlatformDisplay(EGL_PLATFORM_ANGLE_ANGLE, (void*) EGL_DEFAULT_DISPLAY, egl_display_attribs);
+	if (Display == EGL_NO_DISPLAY)
+	{
+		os::Printer::log("Failed to get EGL display");
+		return false;
+	}
+
+	if (eglInitialize(Display, NULL, NULL) == false)
+	{
+		os::Printer::log("Failed to initialize EGL");
+		return false;
+	}
+
+	EGLint egl_config_attribs[] = {
+		EGL_RED_SIZE, (CreationParams.Bits == 16 ? 5 : 8),
+		EGL_GREEN_SIZE, (CreationParams.Bits == 16 ? 5 : 8),
+		EGL_BLUE_SIZE, (CreationParams.Bits == 16 ? 5 : 8),
+		EGL_ALPHA_SIZE, (CreationParams.WithAlphaChannel ? (CreationParams.Bits == 16 ? 1 : 8) : 0),
+		EGL_DEPTH_SIZE, CreationParams.ZBufferBits,
+		EGL_STENCIL_SIZE, CreationParams.Stencilbuffer ? 8 : 0,
+		EGL_SAMPLE_BUFFERS, CreationParams.AntiAlias > 1 ? 1 : 0,
+		EGL_SAMPLES, CreationParams.AntiAlias > 1 ? CreationParams.AntiAlias : 0,
+		EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+		EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+		EGL_NONE
+	};
+
+	EGLConfig config;
+	EGLint configs_count;
+	if (!eglChooseConfig(Display, egl_config_attribs, &config, 1, &configs_count))
+	{
+		os::Printer::log("Failed to choose EGL config");
+		return false;
+	}
+
+	EGLint egl_context_attribs[] = {
+		EGL_CONTEXT_CLIENT_VERSION, 3,
+		EGL_NONE
+	};
+	Context = eglCreateContext(Display, config, EGL_NO_CONTEXT, egl_context_attribs);
+	if (Context == EGL_NO_CONTEXT) {
+		os::Printer::log("Failed to create EGL context");
+		return false;
+	}
+
+	Surface = eglCreateWindowSurface(Display, config, metal_layer, NULL);
+	if (Surface == EGL_NO_SURFACE)
+	{
+		os::Printer::log("Failed to create EGL surface");
+		return false;
+	}
+
+	if (!eglMakeCurrent(Display, Surface, Surface, Context))
+	{
+		os::Printer::log("Failed to make EGL context current");
+		return false;
+	}
+
+#if !TARGET_OS_IPHONE
+#ifdef _IRR_USE_SDL3_
+	if (CreationParams.Fullscreen)
+		SDL_SetWindowFullscreen(Window, true);
+#endif
+#endif
+
+	return true;
+}
+#else
+bool CIrrDeviceSDL::createWindowWithContextSDL()
+{
+	u32 SDL_Flags = createWindowWithContextFlagsPreset();
+	SDL_Flags |= SDL_WINDOW_OPENGL;
+
+	SDL_GL_ResetAttributes();
+
 	switch (CreationParams.DriverType) {
 	case video::EDT_OPENGL:
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -704,6 +861,26 @@ bool CIrrDeviceSDL::createWindowWithContext()
 #ifdef _IRR_USE_SDL3_
 	if (CreationParams.Fullscreen)
 		SDL_SetWindowFullscreen(Window, true);
+#endif
+	return true;
+}
+#endif
+
+bool CIrrDeviceSDL::createWindowWithContext()
+{
+	SDL_GL_ResetAttributes();
+
+#ifdef _IRR_EMSCRIPTEN_PLATFORM_
+	if (!createWindowWithContextEmscripten())
+		return false;
+#else // !_IRR_EMSCRIPTEN_PLATFORM_
+
+#ifndef _IRR_COMPILE_WITH_ANGLE_ON_APPLE_
+	if (!createWindowWithContextSDL())
+		return false;
+#else
+	if (!createWindowWithContextAppleANGLE())
+		return false;
 #endif
 
 	updateSizeAndScale();
@@ -1045,6 +1222,7 @@ bool CIrrDeviceSDL::run()
 			postEventFromUser(irrevent);
 			break;
 
+#if !TARGET_OS_IPHONE
 		// SDL2: Contrary to what the SDL documentation says, SDL_APP_WILLENTERBACKGROUND
 		// and SDL_APP_WILLENTERFOREGROUND are actually sent in onStop/onStart,
 		// not onPause/onResume, on recent Android versions. This can be verified
@@ -1058,6 +1236,7 @@ bool CIrrDeviceSDL::run()
 		case SDL_EVENT_WILL_ENTER_FOREGROUND:
 			IsInBackground = false;
 			break;
+#endif
 
 		case SDL_EVENT_RENDER_TARGETS_RESET:
 			os::Printer::log("Received SDL_RENDER_TARGETS_RESET. Rendering is probably broken.", ELL_ERROR);
@@ -1200,7 +1379,15 @@ float CIrrDeviceSDL::getDisplayDensity() const
 
 void CIrrDeviceSDL::SwapWindow()
 {
+#if TARGET_OS_IPHONE
+	if (IsInBackground)
+		return;
+#endif
+#ifdef _IRR_COMPILE_WITH_ANGLE_ON_APPLE_
+	eglSwapBuffers(Display, Surface);
+#else
 	SDL_GL_SwapWindow(Window);
+#endif
 }
 
 //! pause execution temporarily
