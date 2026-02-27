@@ -2095,7 +2095,9 @@ void Server::SendCamera(session_t peer_id, Player *player)
 {
 	NetworkPacket pkt(TOCLIENT_CAMERA, 1, peer_id);
 
-	pkt << static_cast<u8>(player->allowed_camera_mode);
+	const auto &cam = player->camera;
+
+	pkt << static_cast<u8>(cam.allowed_mode);
 
 	Send(&pkt);
 }
@@ -2107,8 +2109,7 @@ void Server::SendTimeOfDay(session_t peer_id, u16 time, f32 time_speed)
 
 	if (peer_id == PEER_ID_INEXISTENT) {
 		m_clients.sendToAll(&pkt);
-	}
-	else {
+	} else {
 		Send(&pkt);
 	}
 }
