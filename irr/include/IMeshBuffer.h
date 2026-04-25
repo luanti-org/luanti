@@ -49,9 +49,11 @@ public:
 	virtual const scene::IVertexBuffer *getVertexBuffer() const = 0;
 
 	/// Get the vertex buffer
+	// TODO always non-null, should be a reference
 	virtual scene::IVertexBuffer *getVertexBuffer() = 0;
 
 	/// Get the index buffer
+	// TODO always non-null, should be a reference
 	virtual const scene::IndexBuffer *getIndexBuffer() const = 0;
 
 	/// Get the index buffer
@@ -113,23 +115,7 @@ public:
 	/** \return Index type of this buffer. */
 	inline video::E_INDEX_TYPE getIndexType() const
 	{
-		return getIndexBuffer()->getIndexType();
-	}
-
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline const u16 *getIndices() const
-	{
-		assert(getIndexBuffer()->getIndexType() == video::EIT_16BIT);
-		return static_cast<const u16*>(getIndexBuffer()->getData());
-	}
-
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline u16 *getIndices()
-	{
-		assert(getIndexBuffer()->getIndexType() == video::EIT_16BIT);
-		return static_cast<u16*>(getIndexBuffer()->getData());
+		return getIndexBuffer()->data.getIndexType();
 	}
 
 	//! Get amount of indices in this meshbuffer.
@@ -208,7 +194,7 @@ public:
 	//! Calculate how many geometric primitives are used by this meshbuffer
 	u32 getPrimitiveCount() const
 	{
-		return getIndexBuffer()->getPrimitiveCount(getPrimitiveType());
+		return getIndexBuffer()->data.getPrimitiveCount(getPrimitiveType());
 	}
 
 	//! Calculate size of vertices and indices in memory

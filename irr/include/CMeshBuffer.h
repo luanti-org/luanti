@@ -4,7 +4,7 @@
 
 #pragma once
 
-#include <vector>
+#include <cassert>
 #include "IMeshBuffer.h"
 #include "CVertexBuffer.h"
 #include "IndexBuffer.h"
@@ -95,24 +95,29 @@ public:
 	//! Append the vertices and indices to the current buffer
 	void append(const void *const vertices, u32 numVertices, const u16 *const indices, u32 numIndices) override
 	{
-		if (vertices == getVertices())
-			return;
-
 		const u32 vertexCount = getVertexCount();
-		const u32 indexCount = getIndexCount();
+		appendVertices(vertices, numVertices);
+		Indices->data.append(indices, indices + numIndices, vertexCount);
+	}
 
-		auto *vt = static_cast<const T *>(vertices);
-		Vertices->Data.insert(Vertices->Data.end(), vt, vt + numVertices);
-		for (u32 i = vertexCount; i < getVertexCount(); i++)
-			BoundingBox.addInternalPoint(Vertices->getPosition(i));
+	//! Append the vertices and indices to the current buffer
+	void append(const void *const vertices, u32 numVertices, const IndexVector &indices)
+	{
+		const u32 vertexCount = getVertexCount();
+		appendVertices(vertices, numVertices);
+		Indices->data.append(indices, vertexCount);
+	}
 
-		Indices->data.insert(Indices->data.end(), indices, indices + numIndices);
-		if (vertexCount != 0) {
-			for (u32 i = indexCount; i < getIndexCount(); i++) {
-				// TODO check bounds
-				Indices->data[i] += vertexCount;
-			}
-		}
+	//! Append the vertices and indices to the current buffer
+	/** If this buffer is still empty, the index storage is taken over without a copy. */
+	void append(const void *const vertices, u32 numVertices, IndexVector &&indices)
+	{
+		const u32 vertexCount = getVertexCount();
+		appendVertices(vertices, numVertices);
+		if (vertexCount == 0 && Indices->data.empty())
+			Indices->data = std::move(indices);
+		else
+			Indices->data.append(indices, vertexCount);
 	}
 
 	//! Describe what kind of primitive geometry is used by the meshbuffer
@@ -137,6 +142,22 @@ public:
 	core::aabbox3d<f32> BoundingBox{{0, 0, 0}};
 	//! Primitive type used for rendering (triangles, lines, ...)
 	E_PRIMITIVE_TYPE PrimitiveType;
+
+private:
+
+	void appendVertices(const void *const vertices, u32 numVertices)
+	{
+		// Appending a buffer to itself is not supported.
+		// (Two empty buffers may both have a null data pointer.)
+		assert(numVertices == 0 || vertices != getVertices());
+
+		const u32 vertexCount = getVertexCount();
+
+		auto *vt = static_cast<const T *>(vertices);
+		Vertices->Data.insert(Vertices->Data.end(), vt, vt + numVertices);
+		for (u32 i = vertexCount; i < getVertexCount(); i++)
+			BoundingBox.addInternalPoint(Vertices->getPosition(i));
+	}
 };
 
 //! Standard meshbuffer

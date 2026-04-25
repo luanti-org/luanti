@@ -315,6 +315,9 @@ protected:
 	SIrrlichtCreationParameters Params;
 	OpenGLVersion Version;
 
+	//! Whether a draw call in the current frame was skipped as 32-bit indices aren't supported.
+	bool Skipped32BitIndexDraw = false;
+
 	//! bool to make all renderstates reset if set to true.
 	bool ResetRenderStates;
 	bool LockRenderStateMode;

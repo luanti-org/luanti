@@ -130,6 +130,7 @@ void COpenGLES2Driver::initFeatures()
 			MaxLabelLength = GetInteger(GL.MAX_LABEL_LENGTH);
 	}
 	RenderToFloatTextureSupported = isVersionAtLeast(3, 2)|| queryExtension("GL_EXT_color_buffer_float");
+	Index32BitSupported = Version.Major >= 3 || FeatureAvailable[IRR_GL_OES_element_index_uint];
 
 	// COGLESCoreExtensionHandler::Feature
 	static_assert(MATERIAL_MAX_TEXTURES <= 8, "Only up to 8 textures are guaranteed");

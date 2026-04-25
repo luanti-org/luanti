@@ -372,8 +372,7 @@ static scene::SMesh *createGenericNodeMesh(Client *client, MapNode n,
 				v.Color.setAlpha(255);
 
 			auto buf = make_irr<scene::SMeshBuffer>();
-			buf->append(&p.vertices[0], p.vertices.size(),
-					&p.indices[0], p.indices.size());
+			buf->append(&p.vertices[0], p.vertices.size(), std::move(p.indices));
 
 			// note: material type is left unset, overridden later
 			p.layer.applyMaterialOptions(buf->Material, layer);
