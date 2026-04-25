@@ -3,7 +3,7 @@
 // Copyright (C) 2021 x2048, Dmitry Kostenko <codeforsmile@gmail.com>
 
 #pragma once
-#include "irrlichttypes.h"
+#include "irr_types.h"
 #include "SColor.h"
 #include "irr_v3d.h"
 

@@ -6,7 +6,7 @@
 #include "SSkinMeshBuffer.h"
 #include "SkinnedMesh.h"
 #include "Transform.h"
-#include "irrlichttypes.h"
+#include "irr_types.h"
 #include "os.h"
 
 #include "coreutil.h"
