@@ -10005,7 +10005,7 @@ You **must not** mix names and track numbers to refer to the same animation.
             (default: 0.0; maximum: 1.0; minimum: 0.0)
         * `count`: Amount of stars in the skybox. Only applies
             to `"skybox"` and `"regular"` sky types.
-            (range: [0, 16384]) (default: `1000`)
+            (range: [0, 2^20]) (default: `1000`)
         * `star_color`: ColorSpec, sets the colors of the stars,
             alpha channel is used to set overall star brightness.
             (default: `#ebebff69`)

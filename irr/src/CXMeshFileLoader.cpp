@@ -215,13 +215,15 @@ bool CXMeshReader::load(io::IReadFile *file)
 			vCountArray.resize(mesh->Buffers.size(), 0);
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i)
 				++vCountArray[mesh->FaceMaterialIndices[i]];
-			for (i = 0; i != mesh->Buffers.size(); ++i)
-				mesh->Buffers[i]->Indices->data.reserve(vCountArray[i]);
+			for (i = 0; i != mesh->Buffers.size(); ++i) {
+				auto &buffer = mesh->Buffers[i];
+				buffer->Indices->data.reserve(3 * vCountArray[i], buffer->getVertexCount());
+			}
 			// create indices per buffer
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
 				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]].get();
 				for (u32 id = i * 3 + 0; id != i * 3 + 3; ++id) {
-					buffer->Indices->data.push_back(verticesLinkIndex[mesh->Indices[id]]);
+					buffer->Indices->data.pushBack(verticesLinkIndex[mesh->Indices[id]]);
 				}
 			}
 		}

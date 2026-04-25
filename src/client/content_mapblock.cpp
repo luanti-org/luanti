@@ -1996,8 +1996,7 @@ void MapblockMeshGenerator::drawMeshNode()
 				vertex.Pos += cur_node.origin;
 			}
 		}
-		collector->append(tile, vertices, vertex_count,
-			buf->getIndices(), buf->getIndexCount());
+		collector->append(tile, vertices, vertex_count, buf->getIndexBuffer()->data);
 	}
 	mesh->drop();
 }

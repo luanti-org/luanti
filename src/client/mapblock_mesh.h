@@ -77,7 +77,7 @@ class MeshTriangle
 {
 public:
 	scene::SMeshBuffer *buffer;
-	u16 p1, p2, p3;
+	u32 p1, p2, p3;
 	v3f centroid;
 	float areaSQ;
 
@@ -150,10 +150,9 @@ private:
 class PartialMeshBuffer
 {
 public:
-	PartialMeshBuffer(scene::SMeshBuffer *buffer, std::vector<u16> &&vertex_indices) :
-			m_buffer(buffer), m_indices(make_irr<scene::IndexBuffer>())
+	PartialMeshBuffer(scene::SMeshBuffer *buffer, scene::IndexVector &&vertex_indices) :
+			m_buffer(buffer), m_indices(make_irr<scene::IndexBuffer>(std::move(vertex_indices)))
 	{
-		m_indices->data = std::move(vertex_indices);
 		m_indices->MappingHint = scene::EHM_STATIC;
 	}
 

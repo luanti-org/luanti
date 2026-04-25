@@ -181,6 +181,7 @@ public:
 	bool Texture2DArraySupported = false;
 	bool KHRDebugSupported = false;
 	bool RenderToFloatTextureSupported = false;
+	bool Index32BitSupported = false;
 	u32 MaxLabelLength = 0;
 };
 

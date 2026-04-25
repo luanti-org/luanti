@@ -70,6 +70,7 @@ void COpenGL3Driver::initFeatures()
 	if (KHRDebugSupported)
 		MaxLabelLength = GetInteger(GL.MAX_LABEL_LENGTH);
 	RenderToFloatTextureSupported = true;
+	Index32BitSupported = true;
 
 	// COGLESCoreExtensionHandler::Feature
 	static_assert(MATERIAL_MAX_TEXTURES <= 16, "Only up to 16 textures are guaranteed");

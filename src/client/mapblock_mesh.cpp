@@ -5,6 +5,7 @@
 #include "mapblock_mesh.h"
 #include "CMeshBuffer.h"
 #include "client.h"
+#include "irr_types.h"
 #include "mapblock.h"
 #include "node_visuals.h"
 #include "porting.h"
@@ -404,7 +405,7 @@ void PartialMeshBuffer::draw(video::IVideoDriver *driver) const
 {
 	const auto pType = m_buffer->getPrimitiveType();
 	driver->drawBuffers(m_buffer->getVertexBuffer(), m_indices.get(),
-		m_indices->getPrimitiveCount(pType), pType);
+		m_indices->data.getPrimitiveCount(pType), pType);
 }
 
 /*
@@ -437,7 +438,10 @@ static void applyColorAndMerge(std::vector<PreMeshBuffer> &prebuffers)
 		// merge
 		auto &dst = prebuffers[it->second];
 		assert(p.layer == dst.layer);
-		if (dst.append(p)) {
+		// try to split such that u16 indices suffice
+		// (32-bit index buffers may still be used for larger PreMeshBuffers)
+		if (dst.vertices.size() + p.vertices.size() < U16_MAX) {
+			dst.append(p);
 			p = PreMeshBuffer();
 		} else {
 			// other buffer full, this one becomes the new target
@@ -550,17 +554,16 @@ MapBlockMesh::MapBlockMesh(Client *client, MeshMakeData *data):
 
 				MeshTriangle t;
 				t.buffer = buf;
-				m_transparent_triangles.reserve(p.indices.size() / 3);
-				for (u32 i = 0; i < p.indices.size(); i += 3) {
-					t.p1 = p.indices[i];
-					t.p2 = p.indices[i + 1];
-					t.p3 = p.indices[i + 2];
+				m_transparent_triangles.reserve(p.indices.getCount() / 3);
+				for (u32 i = 0; i < p.indices.getCount(); i += 3) {
+					t.p1 = p.indices.get(i);
+					t.p2 = p.indices.get(i + 1);
+					t.p3 = p.indices.get(i + 2);
 					t.updateAttributes();
 					m_transparent_triangles.push_back(t);
 				}
 			} else {
-				buf->append(&p.vertices[0], p.vertices.size(),
-					&p.indices[0], p.indices.size());
+				buf->append(&p.vertices[0], p.vertices.size(), std::move(p.indices));
 			}
 			mesh->addMeshBuffer(buf);
 			buf->drop();
@@ -647,7 +650,7 @@ void MapBlockMesh::updateTransparentBuffers(v3f camera_pos, v3s16 block_pos,
 	m_transparent_buffers_consolidated = false;
 	m_transparent_buffers.clear();
 
-	std::vector<std::pair<scene::SMeshBuffer *, std::vector<u16>>> ordered_strains;
+	std::vector<std::pair<scene::SMeshBuffer *, scene::IndexVector>> ordered_strains;
 	std::unordered_map<scene::SMeshBuffer *, size_t> strain_idxs;
 
 	if (group_by_buffers) {
@@ -663,13 +666,13 @@ void MapBlockMesh::updateTransparentBuffers(v3f camera_pos, v3s16 block_pos,
 			auto [_it2, is_new] =
 				strain_idxs.emplace(current_buffer, ordered_strains.size());
 			if (is_new)
-				ordered_strains.emplace_back(current_buffer, std::vector<u16>{});
+				ordered_strains.emplace_back(current_buffer, scene::IndexVector());
 		}
 	}
 
 	// find order for triangles, by iterating back-to-front
 	scene::SMeshBuffer *current_buffer = nullptr;
-	std::vector<u16> *current_strain = nullptr;
+	scene::IndexVector *current_strain = nullptr;
 	for (auto i : triangle_refs) {
 		const auto &t = m_transparent_triangles[i];
 		if (current_buffer != t.buffer) {
@@ -679,13 +682,13 @@ void MapBlockMesh::updateTransparentBuffers(v3f camera_pos, v3s16 block_pos,
 				sanity_check(it != strain_idxs.end());
 				current_strain = &ordered_strains[it->second].second;
 			} else {
-				ordered_strains.emplace_back(current_buffer, std::vector<u16>{});
+				ordered_strains.emplace_back(current_buffer, scene::IndexVector());
 				current_strain = &ordered_strains.back().second;
 			}
 		}
-		current_strain->push_back(t.p1);
-		current_strain->push_back(t.p2);
-		current_strain->push_back(t.p3);
+		current_strain->pushBack(t.p1);
+		current_strain->pushBack(t.p2);
+		current_strain->pushBack(t.p3);
 	}
 
 	m_transparent_buffers.reserve(ordered_strains.size());
@@ -706,20 +709,20 @@ void MapBlockMesh::consolidateTransparentBuffers()
 	m_transparent_buffers.clear();
 
 	scene::SMeshBuffer *current_buffer = nullptr;
-	std::vector<u16> current_strain;
+	scene::IndexVector current_strain;
 
 	// use the fact that m_transparent_triangles is already arranged by buffer
 	for (const auto &t : m_transparent_triangles) {
 		if (current_buffer != t.buffer) {
 			if (current_buffer != nullptr) {
 				this->m_transparent_buffers.emplace_back(current_buffer, std::move(current_strain));
-				current_strain.clear();
+				current_strain = scene::IndexVector();
 			}
 			current_buffer = t.buffer;
 		}
-		current_strain.push_back(t.p1);
-		current_strain.push_back(t.p2);
-		current_strain.push_back(t.p3);
+		current_strain.pushBack(t.p1);
+		current_strain.pushBack(t.p2);
+		current_strain.pushBack(t.p3);
 	}
 
 	if (!current_strain.empty()) {
