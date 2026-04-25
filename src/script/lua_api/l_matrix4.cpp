@@ -3,7 +3,7 @@
 // Copyright (C) 2025 Lars Müller
 
 #include "Transform.h"
-#include "irrTypes.h"
+#include "irr_types.h"
 #include "irr_v3d.h"
 #include "matrix4.h"
 #include "quaternion.h"
