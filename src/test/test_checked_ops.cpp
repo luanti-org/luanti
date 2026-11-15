@@ -58,7 +58,10 @@ static std::optional<PrintInt<T>> make_optional(bool did_overflow, T value) {
 }
 
 template<typename T, bool operation(T, T, T*), bool overflows(T, T), typename M = char*>
-static void testExpected(T a, T b, bool expected_overflow, T expected_result, const M *message = nullptr) {
+static void testExpected(T, T, bool, T, const M* = nullptr);
+
+template<typename T, bool operation(T, T, T*), bool overflows(T, T), typename M>
+static void testExpected(T a, T b, bool expected_overflow, T expected_result, const M *message) {
 	if (message != nullptr) {
 		UNSCOPED_INFO( *message );
 	}
@@ -83,6 +86,18 @@ static void testExpected(T a, T b, bool expected_overflow, T expected_result, co
 			 == make_optional(actual_overflow, actual_result) );
 	}
 }
+
+template<typename T, typename M = char*>
+static constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result, const M *message)
+		= testExpected<T, checked::add, checked::add_overflows, M>;
+template<typename T, typename M = char*>
+static constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result, const M *message)
+		= testExpected<T, checked::sub, checked::sub_overflows, M>;
+template<typename T, typename M = char*>
+static constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result, const M *message)
+		= testExpected<T, checked::mul, checked::mul_overflows, M>;
+
+
 // stringify an optional
 template<typename T>
 std::ostream &operator <<(std::ostream &os, const std::optional<T> &value) {
@@ -140,120 +155,120 @@ TEST_CASE("fixed checked (+)/(-) tests") {
 	}
 
 	SECTION( "~0 + ~0 overflows for unsigned" ) {
-		testExpected<int, checked::add, checked::add_overflows>(-1, -1, false, -2);
-		testExpected<long long, checked::add, checked::add_overflows>(-1ll, -1ll, false, -2ll);
-		testExpected<unsigned, checked::add, checked::add_overflows>(~0u, ~0u,
+		testExpectedAdd<int>(-1, -1, false, -2);
+		testExpectedAdd<long long>(-1ll, -1ll, false, -2ll);
+		testExpectedAdd<unsigned>(~0u, ~0u,
 		                                     true, 0u /* stays the same */);
-		testExpected<unsigned long long, checked::add, checked::add_overflows>(
+		testExpectedAdd<unsigned long long>(
 				~0ull, ~0ull,
 				true, 0ull /* stays the same */
 			);
 	}
 
 	SECTION( "high_bit + high_bit always overflows" ) {
-		testExpected<int, checked::add, checked::add_overflows>(high_bit<int>, high_bit<int>,
+		testExpectedAdd<int>(high_bit<int>, high_bit<int>,
 		                                true, 0 /* stays the same */);
-		testExpected<long long, checked::add, checked::add_overflows>(
+		testExpectedAdd<long long>(
 				high_bit<long long>, high_bit<long long>,
 				true, 0 /* stays the same */
 			);
-		testExpected<unsigned, checked::add, checked::add_overflows>(
+		testExpectedAdd<unsigned>(
 				high_bit<unsigned>, high_bit<unsigned>,
 				true, 0 /* stays the same */
 			);
-		testExpected<unsigned long long, checked::add, checked::add_overflows>(
+		testExpectedAdd<unsigned long long>(
 				high_bit<unsigned long long>, high_bit<unsigned long long>,
 				true, 0ull /* stays the same */
 			);
 	}
 
 	SECTION( "1 + 2 never overflows" ) {
-		testExpected<int, checked::add, checked::add_overflows>(1, 2, false, 3);
-		testExpected<long long, checked::add, checked::add_overflows>(1ll, 2ll, false, 3ll);
-		testExpected<unsigned int, checked::add, checked::add_overflows>(1u, 2u, false, 3u);
-		testExpected<unsigned long long, checked::add, checked::add_overflows>(1ull, 2ull, false, 3ull);
+		testExpectedAdd<int>(1, 2, false, 3);
+		testExpectedAdd<long long>(1ll, 2ll, false, 3ll);
+		testExpectedAdd<unsigned int>(1u, 2u, false, 3u);
+		testExpectedAdd<unsigned long long>(1ull, 2ull, false, 3ull);
 	}
 }
 
 TEST_CASE("fixed checked (*) tests") {
 	SECTION( "2 * 3 never overflows" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(2, 3, false, 6);
-		testExpected<long long int, checked::mul, checked::mul_overflows>(2ll, 3ll, false, 6ll);
-		testExpected<unsigned, checked::mul, checked::mul_overflows>(2u, 3u, false, 6u);
-		testExpected<unsigned long long, checked::mul, checked::mul_overflows>(2ull, 3ull, false, 6ull);
+		testExpectedMul<int>(2, 3, false, 6);
+		testExpectedMul<long long int>(2ll, 3ll, false, 6ll);
+		testExpectedMul<unsigned>(2u, 3u, false, 6u);
+		testExpectedMul<unsigned long long>(2ull, 3ull, false, 6ull);
 	}
 
 	SECTION( "~0 * 2 overflows for unsigned" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(~0, 2, false, -2);
-		testExpected<long long int, checked::mul, checked::mul_overflows>(~0ll, 2, false, -2);
-		testExpected<unsigned int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(~0, 2, false, -2);
+		testExpectedMul<long long int>(~0ll, 2, false, -2);
+		testExpectedMul<unsigned int>(
 				~0, 2, true, 0 /* stays the same */
 			);
-		testExpected<unsigned long long int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long int>(
 				~0ull, 2, true, 0 /* stays the same */
 			);
-		testExpected<int, checked::mul, checked::mul_overflows>(2, ~0, false, -2);
-		testExpected<long long int, checked::mul, checked::mul_overflows>(2, ~0ll, false, -2);
-		testExpected<unsigned int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(2, ~0, false, -2);
+		testExpectedMul<long long int>(2, ~0ll, false, -2);
+		testExpectedMul<unsigned int>(
 				2, ~0u, true, 0 /* stays the same */
 			);
-		testExpected<unsigned long long int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long int>(
 				2, ~0ull, true, 0 /* stays the same */
 			);
 	}
 
 	SECTION( "~0 * ~0 overflows for unsigned" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(~0, ~0, false, 1);
-		testExpected<long long int, checked::mul, checked::mul_overflows>(~0ll, ~0ll, false, 1ll);
-		testExpected<unsigned int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(~0, ~0, false, 1);
+		testExpectedMul<long long int>(~0ll, ~0ll, false, 1ll);
+		testExpectedMul<unsigned int>(
 				~0u, ~0u, true, 0 /* stays the same */
 			);
-		testExpected<unsigned long long int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long int>(
 				~0ull, ~0ull, true, 0 /* stays the same */
 			);
 	}
 
 	SECTION( "min<T> * ~0 overflows for signed" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(
 				MIN<int>, ~0, true, 0 /* stays the same */
 			);
-		testExpected<long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<long long>(
 				MIN<long long>, ~0ll, true, 0ll /* stays the same */
 			);
-		testExpected<unsigned, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned>(
 				MIN<unsigned>, ~0u, false, 0u
 			);
-		testExpected<unsigned long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long>(
 				MIN<unsigned long long>, ~0ull, false, 0ull
 			);
 	}
 	SECTION( "min<T> * 1 never overflows" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(
 				MIN<int>, 1, false, MIN<int>
 			);
-		testExpected<long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<long long>(
 				MIN<long long>, 1ll, false, MIN<long long>
 			);
-		testExpected<unsigned, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned>(
 				MIN<unsigned>, 1u, false, 0u
 			);
-		testExpected<unsigned long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long>(
 				MIN<unsigned long long>, 1ull, false, 0ull
 			);
 	}
 
 	SECTION( "high_bit * high_bit always overflows" ) {
-		testExpected<int, checked::mul, checked::mul_overflows>(
+		testExpectedMul<int>(
 				high_bit<int>, high_bit<int>, true, 0 /* stays the same */
 			);
-		testExpected<long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<long long>(
 				high_bit<long long>, high_bit<long long>,
 				true, 0ll /* stays the same */
 			);
-		testExpected<unsigned, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned>(
 				high_bit<unsigned>, high_bit<unsigned>, true, 0u /* stays the same */
 			);
-		testExpected<unsigned long long, checked::mul, checked::mul_overflows>(
+		testExpectedMul<unsigned long long>(
 				high_bit<unsigned long long>, high_bit<unsigned long long>,
 				true, 0ull /* stays the same */
 			);
@@ -316,7 +331,7 @@ TEMPLATE_TEST_CASE("random checked operation tests", "", \
 
 		T expected_result = add_a + add_b;
 		bool expected_overflow = false;
-		testExpected<T, checked::add, checked::add_overflows>(add_a, add_b, expected_overflow, expected_result);
+		testExpectedAdd<T>(add_a, add_b, expected_overflow, expected_result);
 	}
 
 	SECTION( "random, in full range" ) {
@@ -334,7 +349,7 @@ TEMPLATE_TEST_CASE("random checked operation tests", "", \
 		bool expected_overflow = checked::check_widening<T, std::plus, Higher>(
 				a, b, &expected_result
 			);
-		testExpected<T, checked::add, checked::add_overflows>(
+		testExpectedAdd<T>(
 				a, b, expected_overflow, expected_result
 			);
 
@@ -342,7 +357,7 @@ TEMPLATE_TEST_CASE("random checked operation tests", "", \
 		expected_overflow = checked::check_widening<T, std::minus, Higher>(
 				a, b, &expected_result
 			);
-		testExpected<T, checked::sub, checked::sub_overflows>(
+		testExpectedSub<T>(
 				a, b, expected_overflow, expected_result
 			);
 
@@ -350,7 +365,7 @@ TEMPLATE_TEST_CASE("random checked operation tests", "", \
 		expected_overflow = checked::check_widening<T, std::multiplies, Higher>(
 				a, b, &expected_result
 			);
-		testExpected<T, checked::mul, checked::mul_overflows>(
+		testExpectedMul<T>(
 				a, b, expected_overflow, expected_result
 			);
 	}
