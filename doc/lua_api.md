@@ -9403,6 +9403,17 @@ You **must not** mix names and track numbers to refer to the same animation.
 * `get_luaentity()`:
     * Returns the object's associated luaentity table, if there is one
     * Otherwise returns `nil` (e.g. for players)
+* `update_staticdata()`:
+    * Immediately calls `get_staticdata()` and updates the entity's stored
+      snapshot without deactivating it. Update the entity's state before calling.
+    * Marks affected mapblocks as modified. Database writes use the normal map
+      save cycle (`server_map_save_interval`), block unloading, or shutdown.
+      This method does not force a database write.
+    * Returns `true` if the snapshot was updated, otherwise `false` (including
+      invalid objects, players, `static_save = false`, and shutdown).
+    * Each call invokes `get_staticdata()`; calls are not combined. Calling this
+      method from `get_staticdata()` invokes that callback recursively.
+    * A crash before the next map save can still lose the updated snapshot.
 * `get_entity_name()`:
     * **Deprecated**: Will be removed in a future version,
       use `:get_luaentity().name` instead.
