@@ -25,6 +25,8 @@
 #include "COpenGLMaterialRenderer.h"
 
 #include "COpenGLCoreFeature.h"
+#include "EVertexAttributes.h"
+#include "mt_opengl.h"
 
 namespace video
 {
@@ -141,6 +143,9 @@ void COpenGLSLMaterialRenderer::init(s32 &outMaterialTypeNr,
 				Driver->extGlProgramParameteri(Program2, GL_GEOMETRY_VERTICES_OUT_EXT, core::min_(verticesOut, Driver->MaxGeometryVerticesOut));
 		}
 	}
+
+	if (Program2)
+		GL.BindAttribLocation(Program2, EVA_AUX_LIGHT, "inVertexAuxLight");
 
 	if (!linkProgram())
 		return;

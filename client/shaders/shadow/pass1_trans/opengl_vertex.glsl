@@ -54,6 +54,6 @@ void main()
 #endif
 
 #ifdef COLORED_SHADOWS
-	varColor = inVertexColor.rgb;
+	varColor = inVertexColor.rgb * vec3(inVertexAuxLight.x);
 #endif
 }
