@@ -241,7 +241,7 @@ static scene::SMesh *generateNodeMesh(Client *client, MapNode n,
 			for (auto &v : p.vertices)
 				v.Color.set(0xFFFFFFFF);
 			// but still apply the tile color
-			p.applyTileColor();
+			p.applyTileColor(false);
 
 			if (p.layer.material_flags & MATERIAL_FLAG_ANIMATION) {
 				animation.emplace_back(MeshAnimationInfo{
