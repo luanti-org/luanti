@@ -224,7 +224,9 @@ private:
 
 	// get_luaentity(self)
 	static int l_get_luaentity(lua_State *L);
-	static int l_update_staticdata(lua_State *L);
+
+	// save(self)
+	static int l_save(lua_State *L);
 
 	/* Player-only */
 

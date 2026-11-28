@@ -64,13 +64,13 @@ core.register_entity(":test:save_request", {
 		test_object = self.object
 		self.save_calls = 0
 		self.value = "initial snapshot"
-		assert(self.object:update_staticdata())
+		assert(self.object:save())
 	end,
 	get_staticdata = function(self)
 		self.save_calls = self.save_calls + 1
 		if self.request_again then
 			self.request_again = false
-			assert(self.object:update_staticdata())
+			assert(self.object:save())
 		end
 		if self.disable_on_save then
 			self.object:set_properties({static_save = false})
@@ -92,7 +92,7 @@ local activation_def = {
 			if mode == "enable" then
 				self.object:set_properties({static_save = true})
 			end
-			assert(self.object:update_staticdata())
+			assert(self.object:save())
 		end
 	end,
 	get_staticdata = function(self)
@@ -208,12 +208,12 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 		local self = test_object:get_luaentity()
 		assert(self.save_calls == 1)
 		self.value = "stationary snapshot"
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		assert(self.save_calls == 2)
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		assert(self.save_calls == 3) -- every call runs synchronously
 		self.request_again = true -- deliberate, bounded recursion
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		assert(self.save_calls == 5)
 	)");
 	UASSERT(old_block->m_static_objects.getAllActives().at(id).data.find(
@@ -223,7 +223,7 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 	const v3s16 new_pos = getNodeBlockPos(floatToInt(obj->getBasePosition(), BS));
 	runLua(env, R"(
 		test_object:get_luaentity().value = "updated snapshot"
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		assert(test_object:get_luaentity().save_calls == 6)
 	)");
 	UASSERT(!obj->isGone());
@@ -311,7 +311,7 @@ void TestSAO::testStaticDataDestinationFull(ServerEnvironment *env)
 		UASSERT(!block->canSaveStaticObject());
 		runLua(env, R"(
 			test_object:get_luaentity().value = "replacement snapshot"
-			assert(not test_object:update_staticdata())
+			assert(not test_object:save())
 		)");
 		UASSERT(obj->m_static_exists);
 		UASSERTEQ(v3s16, obj->m_static_block, old_pos);
@@ -322,7 +322,7 @@ void TestSAO::testStaticDataDestinationFull(ServerEnvironment *env)
 			UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), 0);
 
 		block->m_static_objects.clearStored();
-		runLua(env, "assert(test_object:update_staticdata())");
+		runLua(env, "assert(test_object:save())");
 		UASSERTEQ(v3s16, obj->m_static_block, pos);
 		UASSERT(block->m_static_objects.getAllActives().at(id).data.find(
 				"replacement snapshot") != std::string::npos);
@@ -341,11 +341,11 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	auto &map = env->getServerMap();
 	map.save(MOD_STATE_WRITE_NEEDED);
 	runLua(env, R"(
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		test_object:set_pos({x = 1172, y = 0, z = 0})
 		test_object:set_properties({static_save = false})
-		assert(test_object:update_staticdata())
-		assert(test_object:update_staticdata()) -- already absent
+		assert(test_object:save())
+		assert(test_object:save()) -- already absent
 	)");
 	UASSERT(!obj->m_static_exists);
 	UASSERT(!obj->isGone());
@@ -358,16 +358,16 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		assert(test_object:get_luaentity().save_calls == 2)
 		test_object:set_properties({static_save = true})
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		test_object:get_luaentity().disable_on_save = true
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 		assert(test_object:get_luaentity().save_calls == 4)
 	)");
 	UASSERT(!obj->m_static_exists);
 	UASSERTEQ(size_t, previous_block->m_static_objects.size(), 0);
 	runLua(env, R"(
 		test_object:remove()
-		assert(not test_object:update_staticdata())
+		assert(not test_object:save())
 	)");
 	env->step(m_step_interval);
 
@@ -376,7 +376,7 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	auto *block = env->getMap().getBlockNoCreateNoEx(obj->m_static_block);
 	runLua(env, R"(
 		test_object:get_luaentity().remove_on_save = true
-		assert(not test_object:update_staticdata())
+		assert(not test_object:save())
 	)");
 	env->step(0.0f);
 	UASSERT(obj->isPendingRemoval());
@@ -392,7 +392,7 @@ void TestSAO::testUpdateBeforeDeactivate(ServerEnvironment *env)
 	const auto pos = obj->m_static_block;
 	runLua(env, R"(
 		test_object:get_luaentity().value = "deactivated snapshot"
-		assert(test_object:update_staticdata())
+		assert(test_object:save())
 	)");
 	env->step(m_step_interval);
 	auto *block = env->getMap().getBlockNoCreateNoEx(pos);

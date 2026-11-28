@@ -9403,8 +9403,8 @@ You **must not** mix names and track numbers to refer to the same animation.
 * `get_luaentity()`:
     * Returns the object's associated luaentity table, if there is one
     * Otherwise returns `nil` (e.g. for players)
-* `update_staticdata()`:
-    * Requests update of the staticdata of the entity in the database.
+* `save()`:
+    * Requests update of the entity in the database, including its staticdata.
     * If `static_save == false`, removes the entity from the database.
     * Returns `true` in case of successful request. It will return `false`
       in the following cases:
