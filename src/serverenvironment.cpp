@@ -1792,10 +1792,10 @@ bool ServerEnvironment::updateStaticData(ServerActiveObject *obj)
 bool ServerEnvironment::resaveActiveObject(ServerActiveObject *obj, bool check_destination)
 {
 	StaticObject s_obj(obj, obj->getBasePosition());
+
 	// get_staticdata may mark the object for removal or disable static saving.
 	if (obj->isGone())
 		return false;
-
 	if (!obj->isStaticAllowed()) {
 		deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
 		return !obj->m_static_exists;
