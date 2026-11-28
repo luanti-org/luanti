@@ -9404,21 +9404,17 @@ You **must not** mix names and track numbers to refer to the same animation.
     * Returns the object's associated luaentity table, if there is one
     * Otherwise returns `nil` (e.g. for players)
 * `update_staticdata()`:
-    * With `static_save = true`, immediately calls `get_staticdata()` and updates
-      the entity's stored snapshot without deactivating it. Update the entity's
-      state before calling.
-    * With `static_save = false`, removes any existing snapshot without calling
-      `get_staticdata()`. If the callback itself disables static saving, its
-      returned data is discarded and the existing snapshot is removed.
-    * Marks affected mapblocks as modified. Database writes use the normal map
-      save cycle (`server_map_save_interval`), block unloading, or shutdown.
-      This method does not force a database write.
-    * Returns `true` if the snapshot was updated or removed (also if static saving
-      is disabled and there was no snapshot), otherwise `false` (including
-      invalid objects, players, and shutdown).
-    * Calls are not combined. Calling this
-      method from `get_staticdata()` invokes that callback recursively.
-    * A crash before the next map save can still lose the snapshot update or deletion.
+    * Requests update of the staticdata of the entity in the database.
+    * If `static_save == false`, removes the entity from the database.
+    * Returns `true` in case of successful request. It will return `false`
+      in the following cases:
+        * The object is invalid
+        * The object has been removed
+        * The object is not an entity
+        * The server is in the process of shutting down
+        * The maximum number of entities in the corresponding mapblock
+          exceeded. And this case, the entity will be removed from the
+          database completely, but might be re-saved later.
 * `get_entity_name()`:
     * **Deprecated**: Will be removed in a future version,
       use `:get_luaentity().name` instead.
