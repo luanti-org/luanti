@@ -26,6 +26,7 @@ public:
 	void testStaticSave(ServerEnvironment *env);
 	void testNotSaved(ServerEnvironment *env);
 	void testActivate(ServerEnvironment *env);
+	void testActivationStaticData(ServerEnvironment *env);
 	void testStaticToFalse(ServerEnvironment *env);
 	void testStaticToTrue(ServerEnvironment *env);
 	void testShutdown(ServerEnvironment *env);
@@ -76,6 +77,30 @@ core.register_entity(":test:save_request", {
 		return self.value
 	end,
 })
+local activation_def = {
+	on_activate = function(self, mode)
+		self.value = mode .. " refreshed"
+		if mode == "remove" then
+			self.object:remove()
+		elseif mode == "disable" then
+			self.object:set_properties({static_save = false})
+		else
+			if mode == "enable" then
+				self.object:set_properties({static_save = true})
+			end
+			assert(self.object:update_staticdata())
+		end
+	end,
+	get_staticdata = function(self)
+		assert(self.object:is_valid())
+		assert(self.object:get_properties().static_save)
+		return self.value
+	end,
+}
+core.register_entity(":test:activation_static", table.copy(activation_def))
+activation_def.initial_properties = {static_save = false}
+core.register_entity(":test:activation_non_static", activation_def)
+
 )";
 
 void TestSAO::runTests(IGameDef *gamedef)
@@ -118,6 +143,7 @@ void TestSAO::runTests(IGameDef *gamedef)
 	TEST(testStaticSave, &env);
 	TEST(testNotSaved, &env);
 	TEST(testActivate, &env);
+	TEST(testActivationStaticData, &env);
 	TEST(testStaticToFalse, &env);
 	TEST(testStaticToTrue, &env);
 	TEST(testUpdateStaticData, &env);
@@ -398,6 +424,52 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	// MapBlocks in further tests otherwise
 	// FIXME: figure out if this is a bug that needs to be fixed
 	env->step(m_step_interval);
+}
+
+void TestSAO::testActivationStaticData(ServerEnvironment *env)
+{
+	int x = 2000;
+	for (bool stored : {false, true}) {
+		for (const std::string mode : {"update", "remove", "disable", "enable"}) {
+			const v3f pos(x * BS, 0, 0);
+			x += 100;
+			const auto blockpos = getNodeBlockPos(floatToInt(pos, BS));
+			auto *block = env->getMap().emergeBlock(blockpos);
+			const char *name = mode == "enable" ?
+					"test:activation_non_static" : "test:activation_static";
+			auto object = std::make_unique<LuaEntitySAO>(env, pos, name, mode);
+			ServerActiveObject *obj;
+			u16 id;
+			if (stored) {
+				block->m_static_objects.insert(0, StaticObject(object.get(), pos));
+				env->forceActivateBlock(block);
+				id = assert_active_in_block(block);
+				obj = env->getActiveObject(id);
+			} else {
+				id = env->addActiveObject(std::move(object));
+				obj = env->getActiveObject(id);
+			}
+			UASSERT(obj);
+			if (mode == "remove" || mode == "disable") {
+				// Loaded snapshots remain tracked for cleanup; spawning must not
+				// create a snapshot after removal or disabling static saving.
+				UASSERTEQ(bool, obj->m_static_exists, stored);
+				UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), stored ? 1 : 0);
+				UASSERTEQ(bool, obj->isPendingRemoval(), mode == "remove");
+				if (mode == "disable")
+					UASSERT(!obj->isStaticAllowed());
+			} else {
+				UASSERT(obj->m_static_exists);
+				assert_active_in_block(block, id);
+				UASSERT(block->m_static_objects.getAllActives().at(id).data.find(
+						mode + " refreshed") != std::string::npos);
+			}
+			obj->markForRemoval();
+			env->step(m_step_interval);
+			UASSERT(!env->getActiveObject(id));
+			UASSERTEQ(size_t, block->m_static_objects.size(), 0);
+		}
+	}
 }
 
 void TestSAO::testStaticToFalse(ServerEnvironment *env)

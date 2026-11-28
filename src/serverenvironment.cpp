@@ -1406,13 +1406,34 @@ void ServerEnvironment::getSelectedActiveObjects(
 u16 ServerEnvironment::addActiveObjectRaw(std::unique_ptr<ServerActiveObject> object_u,
 	const StaticObject *from_static, u32 dtime_s)
 {
-	auto object = object_u.get();
+	ServerActiveObject *object = object_u.get();
 	if (!m_ao_manager.registerObject(std::move(object_u))) {
 		return 0;
 	}
 
 	// Register reference in scripting api (must be done before post-init)
 	m_script->addObjectReference(object);
+
+	// Activate object
+	if (object->m_static_exists)
+	{
+		/*
+		 * Note: Don't check isStaticAllowed() here. If an object has static data
+		 * when it shouldn't, we still need to activate it so the static data
+		 * can be properly removed.
+		 */
+		v3s16 blockpos = object->m_static_block;
+		MapBlock *block = m_map->emergeBlock(blockpos);
+		if (block) {
+			sanity_check(from_static);
+			block->m_static_objects.setActive(object->getId(), *from_static);
+		} else {
+			warningstream << "ServerEnvironment::addActiveObjectRaw(): "
+				<< "object was supposed to be in block " << blockpos
+				<< ", but this block disappeared." << std::endl;
+			object->m_static_exists = false;
+		}
+	}
 
 	// Post-initialize object
 	// Note that this can change the value of isStaticAllowed() in case of LuaEntitySAO
@@ -1427,31 +1448,7 @@ u16 ServerEnvironment::addActiveObjectRaw(std::unique_ptr<ServerActiveObject> ob
 		throw;
 	}
 
-	// Activate object
-	if (object->m_static_exists)
-	{
-		/*
-		 * Note: Don't check isStaticAllowed() here. If an object has static data
-		 * when it shouldn't, we still need to activate it so the static data
-		 * can be properly removed.
-		 */
-		auto blockpos = object->m_static_block;
-		MapBlock *block = m_map->emergeBlock(blockpos);
-		if (block) {
-			// on_activate may already have refreshed the active snapshot.
-			if (!block->m_static_objects.getAllActives().count(object->getId())) {
-				sanity_check(from_static);
-				block->m_static_objects.setActive(object->getId(), *from_static);
-			}
-		} else {
-			warningstream << "ServerEnvironment::addActiveObjectRaw(): "
-				<< "object was supposed to be in block " << blockpos
-				<< ", but this block disappeared." << std::endl;
-			object->m_static_exists = false;
-		}
-	}
-	// Add static data to block
-	else if (object->isStaticAllowed())
+	if (!object->isGone() && object->isStaticAllowed() && !object->m_static_exists)
 	{
 		v3f objectpos = object->getBasePosition();
 		StaticObject s_obj(object, objectpos);
