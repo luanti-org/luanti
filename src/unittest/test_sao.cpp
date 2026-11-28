@@ -71,6 +71,9 @@ core.register_entity(":test:save_request", {
 			self.request_again = false
 			assert(self.object:update_staticdata())
 		end
+		if self.disable_on_save then
+			self.object:set_properties({static_save = false})
+		end
 		if self.remove_on_save then
 			self.object:remove()
 		end
@@ -277,16 +280,35 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	UASSERT(!env->updateStaticData(nullptr));
 	auto *obj = add_entity(env, v3f(1140 * BS, 0, 0), "test:save_request");
 	UASSERT(obj);
+	const auto pos = obj->m_static_block;
+	auto &map = env->getServerMap();
+	map.save(MOD_STATE_WRITE_NEEDED);
 	runLua(env, R"(
 		assert(test_object:update_staticdata())
+		test_object:set_pos({x = 1172, y = 0, z = 0})
 		test_object:set_properties({static_save = false})
-		assert(not test_object:update_staticdata())
+		assert(test_object:update_staticdata())
+		assert(test_object:update_staticdata()) -- already absent
 	)");
-	env->step(0.0f);
+	UASSERT(!obj->m_static_exists);
+	UASSERT(!obj->isGone());
+	auto *previous_block = map.getBlockNoCreateNoEx(pos);
+	UASSERTEQ(size_t, previous_block->m_static_objects.size(), 0);
+	UASSERT(previous_block->getModified() >= MOD_STATE_WRITE_NEEDED);
+	map.save(MOD_STATE_WRITE_NEEDED);
+	UASSERTEQ(size_t, map.loadBlock(pos)->m_static_objects.size(), 0);
+	obj->setPos(v3f(1140 * BS, 0, 0));
 	runLua(env, R"(
 		assert(test_object:get_luaentity().save_calls == 2)
 		test_object:set_properties({static_save = true})
 		assert(test_object:update_staticdata())
+		test_object:get_luaentity().disable_on_save = true
+		assert(test_object:update_staticdata())
+		assert(test_object:get_luaentity().save_calls == 4)
+	)");
+	UASSERT(!obj->m_static_exists);
+	UASSERTEQ(size_t, previous_block->m_static_objects.size(), 0);
+	runLua(env, R"(
 		test_object:remove()
 		assert(not test_object:update_staticdata())
 	)");

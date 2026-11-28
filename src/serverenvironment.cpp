@@ -1778,10 +1778,13 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 
 bool ServerEnvironment::updateStaticData(ServerActiveObject *obj)
 {
-	if (!obj || obj->isGone() || !obj->isStaticAllowed() ||
-			obj->getType() != ACTIVEOBJECT_TYPE_LUAENTITY ||
-			m_shutting_down)
+	if (!obj || obj->isGone() || obj->getType() != ACTIVEOBJECT_TYPE_LUAENTITY || m_shutting_down)
 		return false;
+
+	if (!obj->isStaticAllowed()) {
+		deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
+		return !obj->m_static_exists;
+	}
 
 	return resaveActiveObject(obj);
 }
@@ -1790,12 +1793,15 @@ bool ServerEnvironment::resaveActiveObject(ServerActiveObject *obj)
 {
 	StaticObject s_obj(obj, obj->getBasePosition());
 	// get_staticdata may mark the object for removal or disable static saving.
-	if (obj->isGone() || !obj->isStaticAllowed())
+	if (obj->isGone())
 		return false;
 
-	const u16 id = obj->getId();
 	deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
+	if (!obj->isStaticAllowed())
+		return !obj->m_static_exists;
+
 	const v3s16 pos = getNodeBlockPos(floatToInt(s_obj.pos, BS));
+	const u16 id = obj->getId();
 	return saveStaticToBlock(pos, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
 }
 
