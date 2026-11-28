@@ -1667,7 +1667,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 		   (!m_active_blocks.contains(obj->m_static_block) ||
 		   blockpos_o.getDistanceFromSQ(obj->m_static_block) >= ACTIVE_OBJECT_RESAVE_DISTANCE_SQ)) {
 
-			resaveActiveObject(obj);
+			resaveActiveObject(obj, false);
 
 			return false;
 		}
@@ -1786,23 +1786,41 @@ bool ServerEnvironment::updateStaticData(ServerActiveObject *obj)
 		return !obj->m_static_exists;
 	}
 
-	return resaveActiveObject(obj);
+	return resaveActiveObject(obj, true);
 }
 
-bool ServerEnvironment::resaveActiveObject(ServerActiveObject *obj)
+bool ServerEnvironment::resaveActiveObject(ServerActiveObject *obj, bool check_destination)
 {
 	StaticObject s_obj(obj, obj->getBasePosition());
 	// get_staticdata may mark the object for removal or disable static saving.
 	if (obj->isGone())
 		return false;
 
-	deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
-	if (!obj->isStaticAllowed())
+	if (!obj->isStaticAllowed()) {
+		deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
 		return !obj->m_static_exists;
+	}
 
-	const v3s16 pos = getNodeBlockPos(floatToInt(s_obj.pos, BS));
+	const v3s16 new_block_pos = getNodeBlockPos(floatToInt(s_obj.pos, BS));
+
+	if (check_destination) {
+		MapBlock *new_block;
+		try {
+			new_block = m_map->emergeBlock(new_block_pos);
+		} catch (InvalidPositionException &) {
+			return false;
+		}
+
+		if (!new_block || !new_block->canSaveStaticObject())
+			return false;
+	}
+
+	deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
+	if (check_destination && obj->m_static_exists) // Failed to remove the old entry.
+		return false;
+
 	const u16 id = obj->getId();
-	return saveStaticToBlock(pos, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
+	return saveStaticToBlock(new_block_pos, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
 }
 
 void ServerEnvironment::deleteStaticFromBlock(ServerActiveObject *obj, u32 mod_reason, bool no_emerge)

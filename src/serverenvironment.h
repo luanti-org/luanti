@@ -369,7 +369,7 @@ private:
 
 	void processActiveObjectRemove(ServerActiveObject *obj);
 	// Refresh an active snapshot using the normal delete-and-save path.
-	bool resaveActiveObject(ServerActiveObject *obj);
+	bool resaveActiveObject(ServerActiveObject *obj, bool check_destination);
 
 	/*
 		Member variables

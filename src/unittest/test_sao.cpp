@@ -32,6 +32,7 @@ public:
 	void testShutdown(ServerEnvironment *env);
 	void testUpdateStaticData(ServerEnvironment *env);
 	void testDistanceResave(ServerEnvironment *env);
+	void testStaticDataDestinationFull(ServerEnvironment *env);
 	void testInvalidStaticDataUpdate(ServerEnvironment *env);
 	void testUpdateBeforeDeactivate(ServerEnvironment *env);
 
@@ -151,6 +152,7 @@ void TestSAO::runTests(IGameDef *gamedef)
 	TEST(testStaticToTrue, &env);
 	TEST(testUpdateStaticData, &env);
 	TEST(testDistanceResave, &env);
+	TEST(testStaticDataDestinationFull, &env);
 	TEST(testInvalidStaticDataUpdate, &env);
 	TEST(testUpdateBeforeDeactivate, &env);
 	// must be last since it shuts down the environment
@@ -270,9 +272,64 @@ void TestSAO::testDistanceResave(ServerEnvironment *env)
 			"distance snapshot") != std::string::npos);
 	// Automatic resaves still leave database writes to the normal save cycle.
 	UASSERT(block->getModified() != MOD_STATE_CLEAN);
+	// Automatic resaving retains its existing delete-before-save behavior.
+	env->forceActivateBlock(old_block);
+	env->getForceloadedBlocks()->insert(old_block->getPos());
+	const auto snapshot = block->m_static_objects.getAllActives().at(id);
+	const size_t limit = std::max<u16>(256, g_settings->getU16("max_objects_per_block"));
+	for (size_t i = 0; i < limit; ++i)
+		old_block->m_static_objects.pushStored(snapshot);
+	obj->setPos(v3f(1500 * BS, 0, 0));
+	env->step(m_step_interval);
+	UASSERT(!obj->isGone());
+	UASSERT(!obj->m_static_exists);
+	UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), 0);
+	old_block->m_static_objects.clearStored();
+	env->getForceloadedBlocks()->erase(old_block->getPos());
 	env->getForceloadedBlocks()->erase(pos);
 	obj->markForRemoval();
 	env->step(m_step_interval);
+}
+
+void TestSAO::testStaticDataDestinationFull(ServerEnvironment *env)
+{
+	for (bool move : {false, true}) {
+		auto *obj = add_entity(env, v3f(3100 * BS, 0, 0), "test:save_request");
+		UASSERT(obj);
+		const u16 id = obj->getId();
+		const auto old_pos = obj->m_static_block;
+		auto *old_block = env->getMap().getBlockNoCreateNoEx(old_pos);
+		const auto initial = old_block->m_static_objects.getAllActives().at(id);
+		old_block->resetModified();
+		if (move)
+			obj->setPos(v3f(3200 * BS, 0, 0));
+		const auto pos = getNodeBlockPos(floatToInt(obj->getBasePosition(), BS));
+		auto *block = env->getMap().emergeBlock(pos);
+		const size_t limit = std::max<u16>(256, g_settings->getU16("max_objects_per_block"));
+		for (size_t i = 0; i < limit; ++i)
+			block->m_static_objects.pushStored(initial);
+		UASSERT(!block->canSaveStaticObject());
+		runLua(env, R"(
+			test_object:get_luaentity().value = "replacement snapshot"
+			assert(not test_object:update_staticdata())
+		)");
+		UASSERT(obj->m_static_exists);
+		UASSERTEQ(v3s16, obj->m_static_block, old_pos);
+		UASSERTEQ(std::string,
+				old_block->m_static_objects.getAllActives().at(id).data, initial.data);
+		UASSERTEQ(u32, old_block->getModified(), MOD_STATE_CLEAN);
+		if (move)
+			UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), 0);
+
+		block->m_static_objects.clearStored();
+		runLua(env, "assert(test_object:update_staticdata())");
+		UASSERTEQ(v3s16, obj->m_static_block, pos);
+		UASSERT(block->m_static_objects.getAllActives().at(id).data.find(
+				"replacement snapshot") != std::string::npos);
+		UASSERT(block->getModified() >= MOD_STATE_WRITE_NEEDED);
+		obj->markForRemoval();
+		env->step(m_step_interval);
+	}
 }
 
 void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)

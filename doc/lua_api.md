@@ -9412,9 +9412,7 @@ You **must not** mix names and track numbers to refer to the same animation.
         * The object has been removed
         * The object is not an entity
         * The server is in the process of shutting down
-        * The maximum number of entities in the corresponding mapblock
-          exceeded. And this case, the entity will be removed from the
-          database completely, but might be re-saved later.
+        * The maximum number of entities in the corresponding mapblock exceeded
 * `get_entity_name()`:
     * **Deprecated**: Will be removed in a future version,
       use `:get_luaentity().name` instead.
