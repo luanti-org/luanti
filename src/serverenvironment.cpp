@@ -1820,7 +1820,11 @@ bool ServerEnvironment::resaveActiveObject(ServerActiveObject *obj, bool check_d
 		return false;
 
 	const u16 id = obj->getId();
-	return saveStaticToBlock(new_block_pos, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
+	bool res = saveStaticToBlock(new_block_pos, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
+	// If check_destination == true, saveStaticToBlock() should never return false
+	// because the corresponding checks should have been performed before
+	assert(!check_destination || res);
+	return res;
 }
 
 void ServerEnvironment::deleteStaticFromBlock(ServerActiveObject *obj, u32 mod_reason, bool no_emerge)
