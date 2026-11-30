@@ -1,4 +1,4 @@
-package net.minetest.minetest;
+package org.mlp.mlp;
 
 import android.content.Context;
 import android.util.Log;

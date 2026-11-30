@@ -1,4 +1,4 @@
-project(luanti)
+project(mlp)
 
 INCLUDE(CheckTypeSize)
 INCLUDE(CheckIncludeFiles)

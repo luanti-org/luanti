@@ -41,7 +41,7 @@ android {
 			}
 		}
 	}
-	namespace 'net.minetest'
+	namespace 'org.mlp.mlpengine'
 }
 
 def depsDir = layout.buildDirectory.dir("../deps").get().asFile
