@@ -8,7 +8,7 @@ it's now called `core` due to the renaming of Luanti (formerly Minetest).
 Note that `core` has already existed since version 0.4.10, so you can use it
 safely without breaking backwards compatibility.
 
-* More information at <http://www.luanti.org/>
+* More information at <https://www.luanti.org/>
 * Additional documentation: <https://docs.luanti.org/>
 * (Unofficial) Luanti Modding Book by rubenwardy: <https://rubenwardy.com/minetest_modding_book/>
 * Modding tools: <https://github.com/luanti-org/modtools>
@@ -32,7 +32,7 @@ Programming in Lua
 ------------------
 
 If you have any difficulty in understanding this, please read
-[Programming in Lua](http://www.lua.org/pil/).
+[Programming in Lua](https://www.lua.org/pil/).
 
 Startup
 -------
@@ -768,7 +768,7 @@ Examples:
 
 `x` and `y` are integers [imageframe].
 A `<texture>` (in `<textures>`) can contain texture modifiers, but these must
-be escaped according to the rules in [Escaping](#Escaping).
+be escaped according to the rules in [Escaping](#escaping).
 
 Creates a texture of size `<w>` times `<h>` and blits the listed files to their
 specified coordinates. The background is black and transparent (`#00000000`).
@@ -3113,7 +3113,7 @@ Elements
 * Clients older than this version can neither show newer elements nor display
   elements with new arguments correctly.
 * Available since feature `formspec_version_element`.
-* See also: [Version History](#version-history).
+* See also: [Formspec Version History](#formspec-version-history).
 
 ### `size[<W>,<H>,<fixed_size>]`
 
