@@ -8,6 +8,8 @@ ui.default = nil
 -- Whether fstk is currently showing its own formspec instead of active ui elements.
 ui.overridden = false
 
+local ACCESS_DENIED_CUSTOM_STRING = 10
+
 --------------------------------------------------------------------------------
 function ui.add(child)
 	--TODO check child
@@ -86,6 +88,8 @@ function ui.update()
 		local error_title
 		if string.find(gamedata.errormessage, "ModError") then
 			error_title = fgettext("An error occurred in a Lua script:")
+		elseif gamedata.access_denied_code == ACCESS_DENIED_CUSTOM_STRING then
+			error_title = fgettext("Disconnected:")
 		else
 			error_title = fgettext("An error occurred:")
 		end

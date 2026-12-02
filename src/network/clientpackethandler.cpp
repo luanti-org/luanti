@@ -210,6 +210,9 @@ void Client::handleCommand_AccessDenied(NetworkPacket* pkt)
 	u8 reconnect = 0; // default of 'm_access_denied_reconnect'
 	*pkt >> denyCode;
 
+	m_access_denied_code = denyCode < SERVER_ACCESSDENIED_MAX ?
+		(AccessDeniedCode)denyCode : SERVER_ACCESSDENIED_MAX;
+
 	do {
 		if (!pkt->hasRemainingBytes())
 			break;

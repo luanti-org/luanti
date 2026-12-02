@@ -21,6 +21,7 @@ void ScriptApiMainMenu::setMainMenuData(const GameErrorData *data)
 	}
 	lua_settable(L, gamedata_idx);
 	setboolfield(L, gamedata_idx, "reconnect_requested", data->reconnect_requested);
+	setintfield(L, gamedata_idx, "access_denied_code", data->access_denied_code);
 	lua_pop(L, 1);
 }
 

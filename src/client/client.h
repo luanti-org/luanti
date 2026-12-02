@@ -317,6 +317,8 @@ public:
 	// disconnect client when CSM failed.
 	const std::string &accessDeniedReason() const { return m_access_denied_reason; }
 
+	AccessDeniedCode accessDeniedCode() const { return m_access_denied_code; }
+
 	bool itemdefReceived() const
 	{ return m_itemdef_received; }
 	bool nodedefReceived() const
@@ -573,6 +575,7 @@ private:
 	bool m_access_denied = false;
 	bool m_access_denied_reconnect = false;
 	std::string m_access_denied_reason = "";
+	AccessDeniedCode m_access_denied_code = SERVER_ACCESSDENIED_MAX;
 	std::queue<ClientEvent *> m_client_event_queue;
 	bool m_itemdef_received = false;
 	bool m_nodedef_received = false;

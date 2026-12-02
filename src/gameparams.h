@@ -7,6 +7,7 @@
 #include "irrlichttypes.h"
 #include "content/subgames.h"
 #include "log.h" // errorstream
+#include "network/networkprotocol.h"
 
 // Information provided from "main"
 // Start information for server or client
@@ -63,14 +64,17 @@ struct GameErrorData
 
 	/// Raise and log an error
 	/// @param msg Empty string means no error
-	void setError(const std::string &msg, bool reconnect = false)
+	void setError(const std::string &msg, bool reconnect = false,
+			AccessDeniedCode code = SERVER_ACCESSDENIED_MAX)
 	{
 		message = msg;
 		reconnect_requested = reconnect;
+		access_denied_code = code;
 		errorstream << msg << std::endl;
 	}
 
 	// Whether the server has requested a reconnect
 	bool reconnect_requested = false;
+	AccessDeniedCode access_denied_code = SERVER_ACCESSDENIED_MAX;
 	std::string message;
 };
