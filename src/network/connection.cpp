@@ -16,7 +16,7 @@ IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler,
 {
 	if (transport == TransportType::QUIC) {
 #ifdef USE_NGTCP2_QUIC
-		return createQUIC(CONNECTION_TIMEOUT, socket.GetLocalAddress().isIPv6(), handler);
+		return createQUIC(std::move(socket), handler);
 #endif
 	}
 	// safe minimum across internet networks for ipv4 and ipv6

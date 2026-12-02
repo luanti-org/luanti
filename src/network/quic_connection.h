@@ -89,7 +89,7 @@ struct QuicSession {
 class QuicConnection final : public IConnection
 {
 public:
-	QuicConnection(float timeout, bool ipv6, PeerHandler *handler);
+	QuicConnection(UDPSocket &&socket, PeerHandler *handler);
 	~QuicConnection() override;
 
 	void Serve(Address bind_addr);
@@ -158,10 +158,8 @@ private:
 	void cacheLocalSockaddr();
 
 	PeerHandler *m_handler;
-	float m_timeout;
-	bool m_ipv6;
 
-	int m_socket_fd = -1;
+	UDPSocket m_socket;
 	bool m_serving = false;
 	bool m_connecting = false;
 	Address m_bind_addr;
@@ -181,6 +179,6 @@ private:
 	std::mutex m_mutex;
 };
 
-IConnection *createQUIC(float timeout, bool ipv6, PeerHandler *handler);
+IConnection *createQUIC(UDPSocket &&socket, PeerHandler *handler);
 
 } // namespace con

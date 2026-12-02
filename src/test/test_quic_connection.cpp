@@ -72,21 +72,23 @@ TEST_CASE("QUIC client and server connect and send packets", "[quic][connection]
 	REQUIRE_FALSE(pin_b64.empty());
 
 	PeerCountHandler server_h;
-	std::unique_ptr<con::IConnection> server(con::createQUIC(30.0f, false, &server_h));
+
+	Address bind_addr(127, 0, 0, 1, test_server_port);
+	UDPSocket server_socket;
+	try {
+		server_socket = UDPSocket::Create(bind_addr);
+	} catch (const SocketException &e) {
+		SKIP(std::string("could not bind loopback test port: ") + e.what());
+	}
+	std::unique_ptr<con::IConnection> server(con::createQUIC(std::move(server_socket), &server_h));
 
 	auto *quic_server = dynamic_cast<con::QuicConnection *>(server.get());
 	REQUIRE(quic_server != nullptr);
 	quic_server->setServerCertificates(ck.cert, ck.key);
-
-	Address bind_addr(127, 0, 0, 1, test_server_port);
-	try {
-		quic_server->Serve(bind_addr);
-	} catch (const SocketException &e) {
-		SKIP(std::string("could not bind loopback test port: ") + e.what());
-	}
+	quic_server->Serve(bind_addr);
 
 	PeerCountHandler client_h;
-	std::unique_ptr<con::IConnection> client(con::createQUIC(30.0f, false, &client_h));
+	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	// Build the address with our base64 certificate digest suffix
 	Address remote;
@@ -157,7 +159,7 @@ TEST_CASE("QUIC client and server connect and send packets", "[quic][connection]
 TEST_CASE("QUIC client refuses raw IP without a cert pin", "[quic][connection]")
 {
 	PeerCountHandler client_h;
-	std::unique_ptr<con::IConnection> client(con::createQUIC(30.0f, false, &client_h));
+	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	Address remote;
 	remote.setPort(30000);
@@ -174,19 +176,21 @@ TEST_CASE("QUIC client rejects a wrong cert fingerprint", "[quic][connection]")
 	REQUIRE(fs::IsFile(ck.cert));
 
 	PeerCountHandler server_h, client_h;
-	std::unique_ptr<con::IConnection> server(con::createQUIC(30.0f, false, &server_h));
-	auto *quic_server = dynamic_cast<con::QuicConnection *>(server.get());
-	REQUIRE(quic_server);
-	quic_server->setServerCertificates(ck.cert, ck.key);
 
 	Address bind_addr(127, 0, 0, 1, test_server_port + 1);
+	UDPSocket server_socket;
 	try {
-		quic_server->Serve(bind_addr);
+		server_socket = UDPSocket::Create(bind_addr);
 	} catch (const SocketException &e) {
 		SKIP(std::string("Could not bind loopback test port: ") + e.what());
 	}
+	std::unique_ptr<con::IConnection> server(con::createQUIC(std::move(server_socket), &server_h));
+	auto *quic_server = dynamic_cast<con::QuicConnection *>(server.get());
+	REQUIRE(quic_server);
+	quic_server->setServerCertificates(ck.cert, ck.key);
+	quic_server->Serve(bind_addr);
 
-	std::unique_ptr<con::IConnection> client(con::createQUIC(30.0f, false, &client_h));
+	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	const std::string bogus_pinned_cert = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
 	Address remote;

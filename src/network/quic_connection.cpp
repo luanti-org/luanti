@@ -230,11 +230,14 @@ void QuicSession::markTxConsumed(size_t n)
 	QuicConnection
 */
 
-QuicConnection::QuicConnection(float timeout, bool ipv6, PeerHandler *handler)
-	: m_handler(handler), m_timeout(timeout), m_ipv6(ipv6)
+QuicConnection::QuicConnection(UDPSocket &&socket, PeerHandler *handler)
+	: m_handler(handler), m_socket(std::move(socket))
 {
 	// One-time init for ngtcp2_crypto_ossl which is safe to call repeatedly
 	ngtcp2_crypto_ossl_init();
+
+	int flags = ::fcntl(m_socket.GetHandle(), F_GETFL, 0);
+	::fcntl(m_socket.GetHandle(), F_SETFL, flags | O_NONBLOCK);
 }
 
 QuicConnection::~QuicConnection()
@@ -242,10 +245,6 @@ QuicConnection::~QuicConnection()
 	{
 		std::lock_guard<std::mutex> lk(m_mutex);
 		m_sessions.clear();
-	}
-	if (m_socket_fd >= 0) {
-		::close(m_socket_fd);
-		m_socket_fd = -1;
 	}
 }
 
@@ -356,40 +355,11 @@ void QuicConnection::extractFrames(QuicSession &s)
 	}
 }
 
-/*
-	Socket helpers
-*/
-
-namespace {
-
-int open_udp_socket(bool ipv6)
-{
-	int fd = ::socket(ipv6 ? AF_INET6 : AF_INET, SOCK_DGRAM, 0);
-	if (fd < 0) {
-		throw SocketException(std::string("socket() failed: ")
-			+ std::strerror(errno));
-	}
-	int yes = 1;
-	::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
-	if (ipv6) {
-		if (::setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &yes, sizeof(yes)) < 0) {
-			::close(fd);
-			throw SocketException(std::string("setsockopt(IPV6_V6ONLY) failed: ")
-				+ std::strerror(errno));
-		}
-	}
-	int flags = ::fcntl(fd, F_GETFL, 0);
-	::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-	return fd;
-}
-
-} // namespace
-
 void QuicConnection::cacheLocalSockaddr()
 {
 	m_local_slen = sizeof(m_local_ss);
 	std::memset(&m_local_ss, 0, sizeof(m_local_ss));
-	if (::getsockname(m_socket_fd,
+	if (::getsockname(m_socket.GetHandle(),
 			reinterpret_cast<struct sockaddr *>(&m_local_ss),
 			&m_local_slen) != 0) {
 		// Should never happen on a successfully bound socket
@@ -412,16 +382,6 @@ void QuicConnection::Serve(Address bind_addr)
 	m_server_tls = std::make_unique<TlsServerContext>();
 	if (!m_server_tls->init(m_server_cert_pem, m_server_key_pem))
 		throw ConnectionException("Failed to initialize server TLS context");
-
-	m_socket_fd = open_udp_socket(bind_addr.isIPv6());
-	struct sockaddr_storage ss;
-	socklen_t slen = to_sockaddr(bind_addr, &ss);
-	if (::bind(m_socket_fd, reinterpret_cast<struct sockaddr *>(&ss), slen) < 0) {
-		::close(m_socket_fd);
-		m_socket_fd = -1;
-		throw SocketException(std::string("bind() failed: ")
-			+ std::strerror(errno));
-	}
 
 	cacheLocalSockaddr();
 	if (m_local_slen == 0)
@@ -516,30 +476,6 @@ void QuicConnection::Connect(Address address)
 	std::lock_guard<std::mutex> lk(m_mutex);
 	m_connecting = true;
 
-	m_socket_fd = open_udp_socket(address.isIPv6());
-
-	// Bind to ephemeral local port
-	struct sockaddr_storage local_ss;
-	std::memset(&local_ss, 0, sizeof(local_ss));
-	socklen_t local_slen;
-	if (address.isIPv6()) {
-		auto *sin6 = reinterpret_cast<struct sockaddr_in6 *>(&local_ss);
-		sin6->sin6_family = AF_INET6;
-		sin6->sin6_port = 0;
-		local_slen = sizeof(*sin6);
-	} else {
-		auto *sin = reinterpret_cast<struct sockaddr_in *>(&local_ss);
-		sin->sin_family = AF_INET;
-		sin->sin_port = 0;
-		local_slen = sizeof(*sin);
-	}
-	if (::bind(m_socket_fd, reinterpret_cast<struct sockaddr *>(&local_ss),
-			local_slen) < 0) {
-		::close(m_socket_fd);
-		m_socket_fd = -1;
-		throw SocketException("bind() of client socket failed");
-	}
-
 	cacheLocalSockaddr();
 
 	auto session = makeClientSession(address);
@@ -561,7 +497,7 @@ bool QuicConnection::Connected()
 
 void QuicConnection::writeConnectionClose(QuicSession &s)
 {
-	if (!s.conn || m_socket_fd < 0 || m_local_slen == 0)
+	if (!s.conn || m_socket.GetHandle() < 0 || m_local_slen == 0)
 		return;
 
 	uint8_t buf[NGTCP2_MAX_UDP_PAYLOAD_SIZE];
@@ -580,7 +516,7 @@ void QuicConnection::writeConnectionClose(QuicSession &s)
 	ngtcp2_ssize n = ngtcp2_conn_write_connection_close(s.conn, &ps.path,
 		&pi, buf, sizeof(buf), &ccerr, timestamp_ns());
 	if (n > 0) {
-		(void)::sendto(m_socket_fd, buf, n, 0,
+		(void)::sendto(m_socket.GetHandle(), buf, n, 0,
 			reinterpret_cast<struct sockaddr *>(&remote_ss), remote_slen);
 	}
 }
@@ -699,7 +635,7 @@ void QuicConnection::writeAndSendPackets(QuicSession &s)
 			s.markTxConsumed(static_cast<size_t>(ndatalen));
 
 		// Send the packet on the wire
-		ssize_t sent = ::sendto(m_socket_fd, buf, n, 0,
+		ssize_t sent = ::sendto(m_socket.GetHandle(), buf, n, 0,
 			reinterpret_cast<struct sockaddr *>(&remote_ss), remote_slen);
 		if (sent < 0 && errno != EAGAIN && errno != EWOULDBLOCK)
 			fprintf(stderr, "QUIC: sendto failed: %s\n", std::strerror(errno));
@@ -828,7 +764,7 @@ void QuicConnection::drainSocket()
 	for (;;) {
 		struct sockaddr_storage from_ss;
 		socklen_t from_slen = sizeof(from_ss);
-		ssize_t n = ::recvfrom(m_socket_fd, buf, sizeof(buf), 0,
+		ssize_t n = ::recvfrom(m_socket.GetHandle(), buf, sizeof(buf), 0,
 			reinterpret_cast<struct sockaddr *>(&from_ss), &from_slen);
 		if (n < 0) {
 			if (errno == EAGAIN || errno == EWOULDBLOCK)
@@ -940,7 +876,7 @@ std::vector<QuicConnection::PendingDelete> QuicConnection::reapDeadSessions()
 bool QuicConnection::stepIO(int timeout_ms)
 {
 	struct pollfd pfd;
-	pfd.fd = m_socket_fd;
+	pfd.fd = m_socket.GetHandle();
 	pfd.events = POLLIN;
 	pfd.revents = 0;
 	int rc = ::poll(&pfd, 1, timeout_ms);
@@ -1036,9 +972,9 @@ void QuicConnection::Send(session_t peer_id, u8 channelnum, NetworkPacket *pkt, 
 	writeAndSendPackets(*it->second);
 }
 
-IConnection *createQUIC(float timeout, bool ipv6, PeerHandler *handler)
+IConnection *createQUIC(UDPSocket &&socket, PeerHandler *handler)
 {
-	return new QuicConnection(timeout, ipv6, handler);
+	return new QuicConnection(std::move(socket), handler);
 }
 
 } // namespace con
