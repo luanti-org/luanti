@@ -110,7 +110,6 @@ public:
 	void setServerCertificates(const std::string &cert_pem_path,
 		const std::string &key_pem_path);
 
-	// ngtcp2 callbacks must be reachable from extern "C" trampolines.
 	static int cb_recv_stream_data(ngtcp2_conn *conn, uint32_t flags,
 		int64_t stream_id, uint64_t offset, const uint8_t *data,
 		size_t datalen, void *user_data, void *stream_user_data);
