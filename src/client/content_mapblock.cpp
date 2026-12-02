@@ -120,19 +120,16 @@ void MapblockMeshGenerator::getSpecialTile(int index, TileSpec *tile_ret, bool a
 {
 	const ContentFeatures &f = *cur_node.f;
 	*tile_ret = f.visuals->special_tiles[index];
-	TileLayer *top_layer = nullptr;
 
 	for (auto &layernum : tile_ret->layers) {
 		TileLayer *layer = &layernum;
 		if (layer->empty())
 			continue;
-		top_layer = layer;
 		if (!layer->has_color)
 			layer->color = f.visuals->getColor(f, cur_node.n.param2);
+		if (apply_crack)
+			layer->material_flags |= MATERIAL_FLAG_CRACK;
 	}
-
-	if (apply_crack)
-		top_layer->material_flags |= MATERIAL_FLAG_CRACK;
 }
 
 void MapblockMeshGenerator::drawQuad(const TileSpec &tile, v3f *coords, const v3s16 &normal,
@@ -1542,7 +1539,12 @@ void MapblockMeshGenerator::drawPlantlikeRootedNode()
 	cur_node.origin += v3f(0, BS, 0);
 	cur_node.p.Y++;
 	if (data->m_smooth_lighting) {
-		getSmoothLightFrame();
+		// Use top light frames and not read light 2 nodes above.
+		for (int k : {0, 1, 4, 5}) { // Bit 2 is set for top corners, see light_dirs
+			cur_node.lframe.lightsDay[k] = cur_node.lframe.lightsDay[k | 2];
+			cur_node.lframe.lightsNight[k] = cur_node.lframe.lightsNight[k | 2];
+			cur_node.lframe.sunlight[k] = cur_node.lframe.sunlight[k | 2];
+		}
 	} else {
 		MapNode ntop = data->m_vmanip.getNodeRefUnsafeCheckFlags(blockpos_nodes + cur_node.p);
 		auto light = LightPair(getInteriorLight(ntop, 0, nodedef));
@@ -2051,11 +2053,9 @@ void MapblockMeshGenerator::generate()
 {
 	ZoneScoped;
 
-	// Currently all drawtypes use at most nodes one away except for NDT_PLANTLIKE_ROOTED
-	// which reads nodes at y+2 for getSmoothLightFrame. Keep fillBlockDataBegin in sync.
-	assert(data->m_vmanip.m_area.contains(blockpos_nodes - v3s16(1)));
-	assert(data->m_vmanip.m_area.contains(blockpos_nodes +
-			v3s16(data->m_side_length, data->m_side_length + 1, data->m_side_length)));
+	assert(data->m_vmanip.m_area.contains(blockpos_nodes - DATA_MARGIN));
+	assert(data->m_vmanip.m_area.contains(
+			blockpos_nodes + data->m_side_length - 1 + DATA_MARGIN));
 
 	for (cur_node.p.Z = 0; cur_node.p.Z < data->m_side_length; cur_node.p.Z++)
 	for (cur_node.p.Y = 0; cur_node.p.Y < data->m_side_length; cur_node.p.Y++)

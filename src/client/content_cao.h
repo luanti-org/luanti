@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include "irrlichttypes.h"
-
 #include <EMaterialTypes.h>
 #include <IDummyTransformationSceneNode.h>
 #include <AnimSpec.h>
@@ -15,8 +13,10 @@
 #include "constants.h"
 #include "itemgroup.h"
 #include "client/tile.h"
+#include "quaternion.h"
 #include <cassert>
 #include <memory>
+#include <optional>
 
 namespace scene {
 	class IMeshSceneNode;
@@ -60,9 +60,25 @@ struct SmoothTranslatorWrapped : SmoothTranslator<f32>
 	void translate(f32 dtime);
 };
 
-struct SmoothTranslatorWrappedv3f : SmoothTranslator<v3f>
+/// Quaternion-based spherical rotation interpolation.
+class RotationInterpolator
 {
-	void translate(f32 dtime);
+	core::quaternion old, cur, target;
+	f32 progress = 0;
+	f32 interp_duration = 0;
+
+public:
+
+	/// @return Euler angles in degrees, right-handed, Z-X-Y rotation order.
+	v3f get() const;
+
+	/// @param rot Euler angles in degrees, right-handed, Z-X-Y rotation order.
+	void reset(v3f rot);
+
+	/// @param rot Euler angles in degrees, right-handed, Z-X-Y rotation order.
+	void update(v3f rot, f32 update_interval = 0);
+
+	void step(f32 dtime);
 };
 
 struct MeshAnimationInfo {
@@ -110,10 +126,11 @@ private:
 	v3f m_position = v3f(0.0f, 10.0f * BS, 0);
 	v3f m_velocity;
 	v3f m_acceleration;
+	/// Rotation as right-handed Z-X-Y Euler angles
 	v3f m_rotation;
 	u16 m_hp = 1;
 	SmoothTranslator<v3f> pos_translator;
-	SmoothTranslatorWrappedv3f rot_translator;
+	RotationInterpolator rot_interpolator;
 
 	// Spritesheet stuff
 	// TODO move into own struct
@@ -142,13 +159,9 @@ private:
 	BoneOverrideMap m_bone_override;
 
 	// Attachments
-	object_t m_attachment_parent_id = 0;
+	AttachmentData m_attachment;
 	std::unordered_set<object_t> m_attachment_child_ids;
-	std::string m_attachment_bone = "";
-	v3f m_attachment_position;
-	v3f m_attachment_rotation;
 	bool m_attached_to_local = false;
-	bool m_force_visible = false;
 
 	ItemGroupList m_armor_groups;
 	float m_reset_textures_timer = -1.0f;
@@ -251,10 +264,9 @@ public:
 	}
 
 	void setChildrenVisible(bool toset);
-	void setAttachment(object_t parent_id, const std::string &bone, v3f position,
-			v3f rotation, bool force_visible) override;
-	void getAttachment(object_t *parent_id, std::string *bone, v3f *position,
-			v3f *rotation, bool *force_visible) const override;
+	void setAttachment(const AttachmentData &attachment) override;
+	void getAttachment(AttachmentData &attachment) const override;
+	void updateCameraOffset() override;
 	void clearChildAttachments() override;
 	void addAttachmentChild(object_t child_id) override;
 	void removeAttachmentChild(object_t child_id) override;
@@ -285,7 +297,7 @@ public:
 
 	void updateMarker();
 
-	void updateNodePos();
+	void updateNodePos(bool interpolate_rot = true);
 
 	void step(float dtime, ClientEnvironment *env) override;
 
