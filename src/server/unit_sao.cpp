@@ -399,6 +399,20 @@ std::string UnitSAO::generateUpdateAnimationCommand(const scene::TrackId &track)
 	return os.str();
 }
 
+std::string UnitSAO::generateSetSpriteCommand(v2s16 p, u16 num_frames,
+	f32 framelength, bool select_horiz_by_yawpitch)
+{
+	std::ostringstream os(std::ios::binary);
+	// command
+	writeU8(os, AO_CMD_SET_SPRITE);
+	// parameters
+	writeV2S16(os, p);
+	writeU16(os, num_frames);
+	writeF32(os, framelength);
+	writeU8(os, select_horiz_by_yawpitch);
+	return os.str();
+}
+
 std::string UnitSAO::generateStopAnimationCommand(const scene::TrackId &track) const
 {
 	std::ostringstream os(std::ios::binary);
