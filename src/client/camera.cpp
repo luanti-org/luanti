@@ -10,6 +10,7 @@
 #include <cmath>
 #include "client/renderingengine.h"
 #include "client/content_cao.h"
+#include "quaternion.h"
 #include "settings.h"
 #include "wieldmesh.h"
 #include "noise.h"         // easeCurve
@@ -319,11 +320,15 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	f32 yaw = player->getYaw();
 	f32 pitch = player->getPitch();
 
-	// This is worse than `LocalPlayer::getPosition()` but
-	// mods expect the player head to be at the parent's position
-	// plus eye height.
-	if (player->getParent())
-		player_position = player->getParent()->getPosition();
+	if (player->getParent()) {
+		AttachmentData attachment;
+		player->getCAO()->getAttachment(attachment);
+
+		if (attachment.flags & AttachmentData::MOVE_CAMERA)
+			player_position = player->getCAO()->getPosition();
+		else
+			player_position = player->getParent()->getPosition();
+	}
 
 	// Smooth the camera movement after the player instantly moves upward due to stepheight.
 	// The smoothing usually continues until the camera position reaches the player position.
@@ -529,11 +534,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 		wield_position.Z += 25 * 0.5;
 
 		// Euler angles are PURE EVIL, so why not use quaternions?
-		core::quaternion quat_begin(wield_rotation * core::DEGTORAD);
-		core::quaternion quat_end(v3f(80, 30, 100) * core::DEGTORAD);
+		const auto quat_begin = core::quaternion::eulerXYZ(wield_rotation * core::DEGTORAD);
+		const auto quat_end = core::quaternion::eulerXYZ(v3f(80, 30, 100) * core::DEGTORAD);
 		core::quaternion quat_slerp;
 		quat_slerp.slerp(quat_begin, quat_end, std::sin(digfrac * M_PI));
-		quat_slerp.toEuler(wield_rotation);
+		quat_slerp.toEulerXYZ(wield_rotation);
 		wield_rotation *= core::RADTODEG;
 	} else {
 		f32 bobfrac = my_modf(m_view_bobbing_anim);
