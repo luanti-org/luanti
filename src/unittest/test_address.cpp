@@ -22,6 +22,7 @@ public:
 	void testBasic();
 	void testIsLocalhost();
 	void testResolve();
+	void testPinnedResolve();
 	void testSerializeString();
 };
 
@@ -32,6 +33,7 @@ void TestAddress::runTests(IGameDef *gamedef)
 	TEST(testBasic);
 	TEST(testIsLocalhost);
 	TEST(testResolve);
+	TEST(testPinnedResolve);
 	TEST(testSerializeString);
 }
 
@@ -105,6 +107,26 @@ void TestAddress::testResolve()
 		warningstream << "Couldn't verify Address::Resolve fallback (no IPv6?)"
 			<< std::endl;
 	}
+}
+
+void TestAddress::testPinnedResolve()
+{
+	Address result;
+	result.Resolve("192.168.1.48:47344+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+
+	UASSERT(result.isValid());
+	UASSERTEQ(int, result.getPort(), 47344);
+	UASSERTEQ(auto, result.getHostName(), std::string("192.168.1.48"));
+	UASSERT(result.hasPinnedCertSha256());
+	UASSERT(result.requiresPinnedCertSha256());
+	UASSERT(!result.shouldUseWebPki());
+	UASSERT(result.isNumericHostName());
+
+	Address domain;
+	domain.Resolve("localhost");
+	UASSERTEQ(auto, domain.getHostName(), std::string("localhost"));
+	UASSERT(domain.shouldUseWebPki());
+	UASSERT(!domain.hasPinnedCertSha256());
 }
 
 void TestAddress::testSerializeString()
