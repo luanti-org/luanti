@@ -37,6 +37,24 @@ namespace con
 
 namespace {
 
+class ScopedUnlock {
+	std::mutex &m_mutex;
+
+public:
+	explicit ScopedUnlock(std::mutex &mtx) : m_mutex(mtx)
+	{
+		m_mutex.unlock();
+	}
+
+	~ScopedUnlock()
+	{
+		m_mutex.lock();
+	}
+
+	ScopedUnlock(const ScopedUnlock &) = delete;
+	ScopedUnlock &operator=(const ScopedUnlock &) = delete;
+};
+
 // ngtcp2 requires a monotonic counter at nanosecond resolution
 uint64_t timestamp_ns()
 {
@@ -811,12 +829,11 @@ void QuicConnection::drainSocket()
 	}
 
 	if (m_handler && !pending_added.empty()) {
-		m_mutex.unlock();
+		ScopedUnlock unlock(m_mutex);
 		for (auto &p : pending_added) {
 			QuicPeer peer(p.pid, p.remote);
 			m_handler->peerAdded(&peer);
 		}
-		m_mutex.lock();
 	}
 }
 
@@ -900,7 +917,7 @@ bool QuicConnection::stepIO(int timeout_ms)
 	// Reap sessions that ngtcp2 considers dead
 	auto reaped = reapDeadSessions();
 	if (!reaped.empty() && m_handler) {
-		m_mutex.unlock();
+		ScopedUnlock unlock(m_mutex);
 		for (auto &pd : reaped) {
 			if (pd.emit_callback) {
 				QuicPeer p(pd.pid, pd.remote);
@@ -908,7 +925,6 @@ bool QuicConnection::stepIO(int timeout_ms)
 			}
 		}
 		reaped.clear();
-		m_mutex.lock();
 	}
 
 	// Return true if something arrived to process
