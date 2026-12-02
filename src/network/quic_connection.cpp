@@ -330,8 +330,12 @@ void QuicConnection::extractFrames(QuicSession &s)
 		u8 channel = p[0];
 		// We're not currently using the reliable flag p[1]
 		u32 len = readU32(p + 2);
-		if (len > QUIC_FRAME_MAX_LEN)
-			throw InvalidIncomingDataException("QUIC frame too large");
+		if (len > QUIC_FRAME_MAX_LEN) {
+			// Rest of the stream is unparseable
+			s.draining = true;
+			writeConnectionClose(s);
+			return;
+		}
 		if (avail < QUIC_FRAME_HEADER_LEN + len)
 			// We haven't received the whole frame header yet, so wait for more bytes
 			break;
