@@ -408,7 +408,8 @@ void Client::connect(const Address &address, const std::string &address_name)
 
 	m_address_name = address_name;
 	m_con.reset(con::createMTP(/*is_server=*/false,
-			UDPSocket::CreateEphemeral(address.isIPv6()), this));
+			UDPSocket::CreateEphemeral(address.isIPv6()), this,
+			m_simple_singleplayer_mode ? con::TransportType::UDP : con::TransportType::QUIC));
 
 	infostream << "Connecting to server at ";
 	address.print(infostream);
