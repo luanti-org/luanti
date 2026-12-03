@@ -188,6 +188,10 @@ bool generate_self_signed_cert(const std::string &cert_pem_path,
 			return false;
 		}
 	}
+#ifndef _WIN32
+	if (chmod(key_pem_path.c_str(), 0600) != 0)
+		return false;
+#endif
 	return true;
 }
 
