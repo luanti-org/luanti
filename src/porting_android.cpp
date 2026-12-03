@@ -309,6 +309,18 @@ std::string getLanguageAndroid()
 	return readJavaString((jstring) result);
 }
 
+std::string getSystemFontPathAndroid(int style, bool monospace)
+{
+	jmethodID getFontPath = jnienv->GetMethodID(activityClass,
+			"getSystemFontPath", "(IZ)Ljava/lang/String;");
+	FATAL_ERROR_IF(getFontPath == nullptr,
+			"porting::getSystemFontPathAndroid unable to find Java getSystemFontPath method");
+
+	jstring result = (jstring)jnienv->CallObjectMethod(activity, getFontPath,
+			static_cast<jint>(style), static_cast<jboolean>(monospace));
+	return result ? readJavaString(result) : std::string();
+}
+
 bool hasPhysicalKeyboardAndroid()
 {
 	jmethodID hasPhysicalKeyboard = jnienv->GetMethodID(activityClass,
