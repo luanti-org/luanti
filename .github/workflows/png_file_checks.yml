@@ -2,6 +2,7 @@ name: png_file_checks
 
 # Check whether all png files are in a valid format
 on:
+  workflow_dispatch:
   push:
     paths:
       - '**.png'
