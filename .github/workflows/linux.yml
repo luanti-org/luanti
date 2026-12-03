@@ -2,6 +2,7 @@ name: linux
 
 # build on c/cpp changes or workflow changes
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'lib/**.[ch]'
@@ -36,7 +37,6 @@ on:
 env:
   MINETEST_POSTGRESQL_CONNECT_STRING: 'host=localhost user=minetest password=minetest dbname=minetest'
 
-  workflow_dispatch:
 jobs:
   # Older gcc version (should be close to our minimum supported version)
   gcc_9:
