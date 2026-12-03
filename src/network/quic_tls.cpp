@@ -216,6 +216,7 @@ int verify_callback(int preverify_ok, X509_STORE_CTX *store_ctx)
 	// Refuse numeric IP addresses that didn't supply a pinned certificate
 	// This is mostly so we can print a more friendly error message
 	if (cfg->numeric_no_pin) {
+		cfg->failure_reason = QUIC_PIN_REQUIRED_MESSAGE;
 		fprintf(stderr, "QUIC: Connecting to an IP address without a domain requires a "
 			"certificate fingerprint. You must add the +<base64 cert fingerprint> to "
 			"the address when connecting.\n");
@@ -230,6 +231,7 @@ int verify_callback(int preverify_ok, X509_STORE_CTX *store_ctx)
 		X509 *leaf = X509_STORE_CTX_get_current_cert(store_ctx);
 		std::string actual = compute_cert_digest(leaf);
 		if (actual != cfg->pinned_sha256_raw) {
+			cfg->failure_reason = "certificate fingerprint mismatch";
 			fprintf(stderr, "QUIC: pinned SHA-256 mismatch\n"
 				"  expected: %s\n"
 				"  got:      %s\n",
@@ -241,10 +243,27 @@ int verify_callback(int preverify_ok, X509_STORE_CTX *store_ctx)
 	}
 
 	// Web PKI mode: rely on the system trust store and hostname verification
+	if (!preverify_ok) {
+		const char *verify_error = X509_verify_cert_error_string(
+			X509_STORE_CTX_get_error(store_ctx));
+		cfg->failure_reason =
+			std::string("the server's certificate could not be verified (")
+			+ verify_error + "). Use its fingerprint in the address "
+			"(host+<fingerprint>).";
+		fprintf(stderr, "QUIC: certificate verification failed for %s: %s\n",
+			cfg->hostname.c_str(), verify_error);
+	}
 	return preverify_ok;
 }
 
 } // namespace
+
+const VerifyConfig *getVerifyConfig(SSL *ssl)
+{
+	if (g_verify_ex_index < 0 || !ssl)
+		return nullptr;
+	return static_cast<VerifyConfig *>(SSL_get_ex_data(ssl, g_verify_ex_index));
+}
 
 TlsClientContext::TlsClientContext() = default;
 

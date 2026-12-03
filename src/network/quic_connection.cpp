@@ -489,10 +489,7 @@ void QuicConnection::Connect(Address address)
 	// We currently don't allow connecting to an IP address without a pinned certificate.
 	// If we didn't catch the case here, it would throw a somewhat ambiguous ERR_CRYPTO
 	if (address.isNumericHostName() && !address.hasPinnedCertSha256()) {
-		throw ConnectionException(
-			"IP addresses require a certificate fingerprint: append it to the "
-			"address (host+<fingerprint>, the server prints it on startup) or "
-			"connect by hostname.");
+		throw ConnectionException(QUIC_PIN_REQUIRED_MESSAGE);
 	}
 
 	std::lock_guard<std::mutex> lk(m_mutex);

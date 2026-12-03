@@ -17,6 +17,11 @@ constexpr unsigned char LUANTI_ALPN_WIRE[] = {6, 'l', 'u', 'a', 'n', 't', 'i'};
 constexpr size_t LUANTI_ALPN_LEN = LUANTI_ALPN_WIRE[0];
 constexpr size_t LUANTI_ALPN_WIRE_LEN = sizeof(LUANTI_ALPN_WIRE);
 
+constexpr const char *QUIC_PIN_REQUIRED_MESSAGE =
+	"IP addresses require a certificate fingerprint: append it to the "
+	"address (host+<fingerprint>, the server prints it on startup) or "
+	"connect by hostname.";
+
 struct VerifyConfig {
 	// If non-empty, the certificate's SHA-256 fingerprint must equal this 32 byte raw hash
 	std::string pinned_sha256_raw;
@@ -24,10 +29,13 @@ struct VerifyConfig {
 	std::string hostname;
 	// True when the address was a numeric IP but no certificate fingerprint was set
 	bool numeric_no_pin = false;
+	// Set when verification fails
+	std::string failure_reason;
 };
 
 std::string compute_cert_digest(X509 *cert);
 std::string hex_encode(const std::string &raw);
+const VerifyConfig *getVerifyConfig(SSL *ssl);
 
 // Returns an empty string on failure
 std::string compute_pem_fingerprint_b64(const std::string &cert_pem_path);
