@@ -26,8 +26,27 @@ find_library(NGTCP2_CRYPTO_OSSL_LIBRARY
 	NAMES ngtcp2_crypto_ossl
 )
 
+if(NGTCP2_INCLUDE_DIR)
+	file(STRINGS
+		"${NGTCP2_INCLUDE_DIR}/ngtcp2/version.h"
+		_ngtcp2_version_line
+		REGEX "^#define[ \t]+NGTCP2_VERSION[ \t]+\"[^\"]+\""
+	)
+	string(REGEX REPLACE
+		"^#define[ \t]+NGTCP2_VERSION[ \t]+\"([^\"]+)\".*$"
+		"\\1"
+		NGTCP2_VERSION
+		"${_ngtcp2_version_line}"
+	)
+endif()
+
 find_package_handle_standard_args(Ngtcp2
-	REQUIRED_VARS NGTCP2_LIBRARY NGTCP2_INCLUDE_DIR NGTCP2_CRYPTO_OSSL_INCLUDE_DIR NGTCP2_CRYPTO_OSSL_LIBRARY
+	REQUIRED_VARS
+		NGTCP2_LIBRARY
+		NGTCP2_INCLUDE_DIR
+		NGTCP2_CRYPTO_OSSL_INCLUDE_DIR
+		NGTCP2_CRYPTO_OSSL_LIBRARY
+	VERSION_VAR NGTCP2_VERSION
 )
 
 if(NGTCP2_FOUND)

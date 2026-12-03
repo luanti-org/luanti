@@ -273,7 +273,7 @@ if(ENABLE_OPENSSL OR ENABLE_EXPERIMENTAL_QUIC_TRANSPORT)
 endif()
 
 if(ENABLE_EXPERIMENTAL_QUIC_TRANSPORT)
-	find_package(Ngtcp2 REQUIRED)
+	find_package(Ngtcp2 1.16.0 REQUIRED)
 	set(USE_NGTCP2_QUIC TRUE)
 	add_compile_definitions(USE_NGTCP2_QUIC=1)
 endif()
