@@ -33,6 +33,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.util.Log;
+import android.util.Xml;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -46,7 +47,10 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.FileProvider;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.util.Locale;
+
+import org.xmlpull.v1.XmlPullParser;
 import java.util.Objects;
 
 // Native code finds these methods by name (see porting_android.cpp).
@@ -265,6 +269,47 @@ public class GameActivity extends SDLActivity {
 		}
 
 		return langCode;
+	}
+
+	/**
+	 * Resolve Android's configured system font family to a font file. The
+	 * native renderer uses FreeType and therefore needs the underlying file.
+	 */
+	public String getSystemFontPath(int style, boolean monospace) {
+		String familyName = monospace ? "monospace" : "sans-serif";
+		int weight = (style & 1) != 0 ? 700 : 400;
+		boolean italic = (style & 2) != 0;
+
+		try (FileInputStream input = new FileInputStream("/system/etc/fonts.xml")) {
+			XmlPullParser parser = Xml.newPullParser();
+			parser.setInput(input, "UTF-8");
+			String currentFamily = null;
+			int event;
+			while ((event = parser.next()) != XmlPullParser.END_DOCUMENT) {
+				if (event == XmlPullParser.START_TAG && "family".equals(parser.getName())) {
+					currentFamily = parser.getAttributeValue(null, "name");
+				} else if (event == XmlPullParser.START_TAG && "font".equals(parser.getName())
+						&& familyName.equals(currentFamily)) {
+					String fontWeight = parser.getAttributeValue(null, "weight");
+					String fontStyle = parser.getAttributeValue(null, "style");
+					int parsedWeight = fontWeight == null ? 400 : Integer.parseInt(fontWeight);
+					boolean parsedItalic = "italic".equals(fontStyle);
+					if (parsedWeight == weight && parsedItalic == italic) {
+						String filename = parser.nextText().trim();
+						File fontFile = new File(filename);
+						if (!fontFile.isAbsolute())
+							fontFile = new File("/system/fonts", filename);
+						if (fontFile.isFile() && fontFile.canRead())
+							return fontFile.getAbsolutePath();
+					}
+				} else if (event == XmlPullParser.END_TAG && "family".equals(parser.getName())) {
+					currentFamily = null;
+				}
+			}
+		} catch (Exception e) {
+			Log.w("GameActivity", "Unable to resolve Android system font", e);
+		}
+		return "";
 	}
 
 	public boolean hasPhysicalKeyboard() {
