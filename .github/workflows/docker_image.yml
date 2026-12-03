@@ -4,6 +4,7 @@ name: docker_image
 # https://docs.docker.com/build/ci/github-actions/github-builder
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "master" ]
     # Publish semver tags as releases.
