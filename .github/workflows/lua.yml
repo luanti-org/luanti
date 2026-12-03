@@ -15,6 +15,7 @@ on:
       - 'util/ci/**'
       - '.github/workflows/lua.yml'
 
+  workflow_dispatch:
 jobs:
   # Note that the integration tests are also run in build.yml, but only when C++ code is changed.
   integration_tests:
