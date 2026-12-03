@@ -4,6 +4,7 @@ name: whitespace_checks
 # Not checked: .lua, .yml, .properties, .conf, .java, .py, .svg, .gradle, .xml, ...
 # (luacheck already checks .lua files)
 on:
+  workflow_dispatch:
   push:
     paths:
       - '**.txt'
