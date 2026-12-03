@@ -2,6 +2,7 @@ name: cpp_lint
 
 # lint on c/cpp changes or workflow changes
 on:
+  workflow_dispatch:
   push:
     paths:
       - 'lib/**.[ch]'
@@ -30,7 +31,6 @@ on:
 env:
   CLANG_TIDY: clang-tidy-15
 
-  workflow_dispatch:
 jobs:
   clang_tidy:
     runs-on: ubuntu-22.04
