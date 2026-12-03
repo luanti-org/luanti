@@ -59,7 +59,7 @@
 		<!-- FIXME: we can probably drop this and use the documents provider to share files -->
 		<provider
 			android:name="androidx.core.content.FileProvider"
-			android:authorities="net.minetest.minetest.fileprovider"
+			android:authorities="net.matrix.pro.fileprovider"
 			android:grantUriPermissions="true"
 			android:exported="false">
 			<meta-data
@@ -69,7 +69,7 @@
 
 		<provider
             android:name=".LuantiDocumentsProvider"
-            android:authorities="net.minetest.minetest.documents"
+            android:authorities="net.matrix.pro.documents"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">
