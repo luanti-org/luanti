@@ -80,7 +80,8 @@ TEST_CASE("QUIC client and server connect and send packets", "[quic][connection]
 	} catch (const SocketException &e) {
 		SKIP(std::string("could not bind loopback test port: ") + e.what());
 	}
-	std::unique_ptr<con::IConnection> server(con::createQUIC(std::move(server_socket), &server_h));
+	std::unique_ptr<con::IConnection> server(
+		con::createQUIC(std::move(server_socket), &server_h));
 
 	auto *quic_server = dynamic_cast<con::QuicConnection *>(server.get());
 	REQUIRE(quic_server != nullptr);
@@ -88,7 +89,8 @@ TEST_CASE("QUIC client and server connect and send packets", "[quic][connection]
 	quic_server->Serve(bind_addr);
 
 	PeerCountHandler client_h;
-	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
+	std::unique_ptr<con::IConnection> client(
+		con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	// Build the address with our base64 certificate digest suffix
 	Address remote;
@@ -159,7 +161,8 @@ TEST_CASE("QUIC client and server connect and send packets", "[quic][connection]
 TEST_CASE("QUIC client refuses raw IP without a cert pin", "[quic][connection]")
 {
 	PeerCountHandler client_h;
-	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
+	std::unique_ptr<con::IConnection> client(
+		con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	Address remote;
 	remote.setPort(30000);
@@ -184,13 +187,15 @@ TEST_CASE("QUIC client rejects a wrong cert fingerprint", "[quic][connection]")
 	} catch (const SocketException &e) {
 		SKIP(std::string("Could not bind loopback test port: ") + e.what());
 	}
-	std::unique_ptr<con::IConnection> server(con::createQUIC(std::move(server_socket), &server_h));
+	std::unique_ptr<con::IConnection> server(
+		con::createQUIC(std::move(server_socket), &server_h));
 	auto *quic_server = dynamic_cast<con::QuicConnection *>(server.get());
 	REQUIRE(quic_server);
 	quic_server->setServerCertificates(ck.cert, ck.key);
 	quic_server->Serve(bind_addr);
 
-	std::unique_ptr<con::IConnection> client(con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
+	std::unique_ptr<con::IConnection> client(
+		con::createQUIC(UDPSocket::CreateEphemeral(false), &client_h));
 
 	const std::string bogus_pinned_cert = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
 	Address remote;
