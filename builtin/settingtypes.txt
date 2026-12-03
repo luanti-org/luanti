@@ -2156,6 +2156,9 @@ sound_extensions_blacklist (Sound Extensions Blacklist) string
 
 [**Font] [client]
 
+#    On Android, use the device's system font instead of bundled or server-provided fonts.
+use_system_font (Use system font) bool true
+
 font_bold (Font bold by default) bool false
 
 font_italic (Font italic by default) bool false

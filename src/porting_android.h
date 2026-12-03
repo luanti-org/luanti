@@ -89,6 +89,9 @@ int getInputDialogSelection();
 
 bool hasPhysicalKeyboardAndroid();
 
+/** Get the active Android system font file for the requested style. */
+std::string getSystemFontPathAndroid(int style, bool monospace);
+
 float getDisplayDensity();
 v2u32 getDisplaySize();
 
