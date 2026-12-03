@@ -660,12 +660,10 @@ void Server::configureQuicServerCertificates()
 		return;
 	}
 
-	// Use the cert/key file as defined in the settings. Otherwise, create or load
-	// from <world>/quic by default.
 	std::string cert_path = g_settings->get("quic_cert_file");
 	std::string key_path = g_settings->get("quic_key_file");
 
-	const std::string default_dir = m_path_world + DIR_DELIM + "quic";
+	const std::string default_dir = porting::path_user + DIR_DELIM "server" DIR_DELIM "certs";
 	const std::string default_cert = default_dir + DIR_DELIM + "server.cert.pem";
 	const std::string default_key = default_dir + DIR_DELIM + "server.key.pem";
 
