@@ -685,6 +685,15 @@ int QuicConnection::handleIncomingPacket(QuicSession &s, const uint8_t *pkt, siz
 			s.draining = true;
 			return rv;
 		}
+		if (rv == NGTCP2_ERR_CRYPTO) {
+			// The session can't be recovered at this point
+			s.draining = true;
+			if (s.ssl) {
+				const VerifyConfig *vc = getVerifyConfig(s.ssl);
+				if (vc && !vc->failure_reason.empty())
+					s.error_message = vc->failure_reason;
+			}
+		}
 		fprintf(stderr, "QUIC: read_pkt error: %s\n", ngtcp2_strerror(rv));
 	}
 	return rv;
@@ -916,7 +925,9 @@ bool QuicConnection::stepIO(int timeout_ms)
 	if (!reaped.empty() && m_handler) {
 		ScopedUnlock unlock(m_mutex);
 		for (auto &pd : reaped) {
-			if (pd.emit_callback) {
+			if (!pd.session->error_message.empty())
+				m_error_message = pd.session->error_message;
+			if (pd.emit_callback || !m_serving) {
 				QuicPeer p(pd.pid, pd.remote);
 				m_handler->deletingPeer(&p, pd.timed_out);
 			}

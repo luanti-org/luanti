@@ -76,6 +76,7 @@ struct QuicSession {
 
 	std::vector<uint8_t> scid;
 	bool destroyed = false;
+	std::string error_message;
 
 	~QuicSession();
 	void sendAppFrame(u8 channel, bool reliable, const uint8_t *data, size_t len);
@@ -109,6 +110,7 @@ public:
 
 	void setServerCertificates(const std::string &cert_pem_path,
 		const std::string &key_pem_path);
+	const std::string &getErrorMessage() const { return m_error_message; }
 
 	static int cb_recv_stream_data(ngtcp2_conn *conn, uint32_t flags,
 		int64_t stream_id, uint64_t offset, const uint8_t *data,
@@ -172,6 +174,7 @@ private:
 	std::unique_ptr<TlsServerContext> m_server_tls;
 	std::string m_server_cert_pem;
 	std::string m_server_key_pem;
+	std::string m_error_message;
 
 	std::map<session_t, std::unique_ptr<QuicSession>> m_sessions;
 	session_t m_next_server_peer_id = 2;
