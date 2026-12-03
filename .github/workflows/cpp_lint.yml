@@ -30,6 +30,7 @@ on:
 env:
   CLANG_TIDY: clang-tidy-15
 
+  workflow_dispatch:
 jobs:
   clang_tidy:
     runs-on: ubuntu-22.04
