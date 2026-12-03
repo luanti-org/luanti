@@ -10,6 +10,9 @@
 #include "util/numeric.h" // rangelim
 #include "exceptions.h"
 #include "gettext.h"
+#ifdef __ANDROID__
+#include "porting_android.h"
+#endif
 #include <IGUIEnvironment.h>
 #include <IGUIFont.h>
 
@@ -32,7 +35,7 @@ static const char *settings[] = {
 	"font_path", "font_path_bold", "font_path_italic", "font_path_bold_italic",
 	"mono_font_path", "mono_font_path_bold", "mono_font_path_italic",
 	"mono_font_path_bold_italic",
-	"fallback_font_path",
+	"fallback_font_path", "use_system_font",
 	"dpi_change_notifier", "display_density_factor", "gui_scaling",
 };
 
@@ -289,6 +292,22 @@ gui::IGUIFont *FontEngine::initFont(FontSpec spec)
 
 		return font;
 	};
+
+#ifdef __ANDROID__
+	// Prefer the Android system font when requested. Check this before server
+	// media so the setting consistently uses the device font throughout the UI.
+	if (g_settings->getBool("use_system_font")) {
+		int style = (spec.bold ? 1 : 0) | (spec.italic ? 2 : 0);
+		std::string system_font_path =
+				porting::getSystemFontPathAndroid(style, spec.mode == FM_Mono);
+		if (!system_font_path.empty()) {
+			if (auto *face = getOrLoadFace(system_font_path)) {
+				if (auto *font = createFont(face))
+					return font;
+			}
+		}
+	}
+#endif
 
 	// Use the server-provided font media (if available)
 	if (spec.allow_server_media) {
