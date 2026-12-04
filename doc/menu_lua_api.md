@@ -47,6 +47,28 @@ The "gamedata" table is read when calling `core.start()`. It should contain:
 }
 ```
 
+When the main menu is shown after an error or disconnect, the engine
+also sets these fields in `gamedata`:
+
+* `errormessage`: error message string, or `nil` if there was no error
+* `reconnect_requested`: `true` if the server requested a reconnect
+* `access_denied_code`: code sent by the server when access was denied,
+  or `nil` if the error was not caused by an access denied disconnect.
+  Possible values are:
+  * `0`: wrong password
+  * `1`: unexpected data
+  * `2`: singleplayer
+  * `3`: wrong version
+  * `4`: wrong characters in name
+  * `5`: wrong name
+  * `6`: too many users
+  * `7`: empty password
+  * `8`: already connected
+  * `9`: server failure
+  * `10`: custom string (the error message contains the reason)
+  * `11`: server shutdown
+  * `12`: server crash
+
 
 Functions
 ---------

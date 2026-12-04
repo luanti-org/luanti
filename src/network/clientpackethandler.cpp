@@ -35,6 +35,7 @@
 #include "skyparams.h"
 #include "particles.h"
 #include <memory>
+#include <optional>
 #include <sstream>
 
 const char *accessDeniedStrings[SERVER_ACCESSDENIED_MAX] = {
@@ -211,7 +212,7 @@ void Client::handleCommand_AccessDenied(NetworkPacket* pkt)
 	*pkt >> denyCode;
 
 	m_access_denied_code = denyCode < SERVER_ACCESSDENIED_MAX ?
-		(AccessDeniedCode)denyCode : SERVER_ACCESSDENIED_MAX;
+		std::optional<u8>(denyCode) : std::nullopt;
 
 	do {
 		if (!pkt->hasRemainingBytes())

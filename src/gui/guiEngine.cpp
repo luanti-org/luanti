@@ -208,7 +208,7 @@ GUIEngine::GUIEngine(gui::IGUIElement *parent,
 	try {
 		m_script->setMainMenuData(&m_data->script_data);
 		m_data->script_data.message.clear();
-		m_data->script_data.access_denied_code = SERVER_ACCESSDENIED_MAX;
+		m_data->script_data.access_denied_code.reset();
 
 		if (!loadMainMenuScript()) {
 			report_fatal_error();
