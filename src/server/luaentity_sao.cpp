@@ -278,9 +278,7 @@ std::string LuaEntitySAO::getClientInitializationData(u16 protocol_version)
 			append_message(generateUpdateAnimationCommand(track));
 	}
 	if (m_sprite_animation)
-		append_message(generateSetSpriteCommand(m_sprite_animation->p,
-			m_sprite_animation->num_frames, m_sprite_animation->framelength,
-			m_sprite_animation->select_horiz_by_yawpitch));
+		append_message(generateSetSpriteCommand(*m_sprite_animation));
 	for (const auto &bone_override : m_bone_override) {
 		append_message(generateUpdateBoneOverrideCommand(
 			bone_override.first, bone_override.second));
@@ -503,12 +501,7 @@ void LuaEntitySAO::setSprite(v2s16 p, int num_frames, float framelength,
 {
 	m_sprite_animation = SpriteAnimation{p, static_cast<u16>(num_frames),
 		framelength, select_horiz_by_yawpitch};
-	std::string str = generateSetSpriteCommand(
-		p,
-		num_frames,
-		framelength,
-		select_horiz_by_yawpitch
-	);
+	std::string str = generateSetSpriteCommand(*m_sprite_animation);
 	// create message and add to list
 	m_messages_out.emplace(getId(), true, str);
 }

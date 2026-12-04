@@ -121,9 +121,7 @@ std::string PlayerSAO::getClientInitializationData(u16 protocol_version)
 			append_message(generateUpdateAnimationCommand(track));
 	}
 	if (m_sprite_animation)
-		append_message(generateSetSpriteCommand(m_sprite_animation->p,
-			m_sprite_animation->num_frames, m_sprite_animation->framelength,
-			m_sprite_animation->select_horiz_by_yawpitch));
+		append_message(generateSetSpriteCommand(*m_sprite_animation));
 	for (const auto &it : m_bone_override) {
 		append_message(generateUpdateBoneOverrideCommand(
 			it.first, it.second));

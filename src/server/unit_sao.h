@@ -110,8 +110,7 @@ public:
 	std::string generateSetPropertiesCommand(const ObjectProperties &prop) const;
 	static std::string generateUpdateBoneOverrideCommand(
 			const std::string &bone, const BoneOverride &props);
-	static std::string generateSetSpriteCommand(v2s16 p, u16 num_frames,
-			f32 framelength, bool select_horiz_by_yawpitch);
+	static std::string generateSetSpriteCommand(const SpriteAnimation &anim);
 	void sendPunchCommand();
 
 protected:
