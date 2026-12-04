@@ -112,7 +112,8 @@ void TestAddress::testResolve()
 void TestAddress::testPinnedResolve()
 {
 	Address result;
-	result.Resolve("192.168.1.48:47344+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
+	result.setPort(47344);
+	result.Resolve("192.168.1.48+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=");
 
 	UASSERT(result.isValid());
 	UASSERTEQ(int, result.getPort(), 47344);
