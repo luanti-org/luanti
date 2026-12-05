@@ -18,6 +18,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <set>
 #include <unordered_set>
@@ -317,6 +318,8 @@ public:
 	// disconnect client when CSM failed.
 	const std::string &accessDeniedReason() const { return m_access_denied_reason; }
 
+	std::optional<u8> accessDeniedCode() const { return m_access_denied_code; }
+
 	bool itemdefReceived() const
 	{ return m_itemdef_received; }
 	bool nodedefReceived() const
@@ -573,6 +576,7 @@ private:
 	bool m_access_denied = false;
 	bool m_access_denied_reconnect = false;
 	std::string m_access_denied_reason = "";
+	std::optional<u8> m_access_denied_code;
 	std::queue<ClientEvent *> m_client_event_queue;
 	bool m_itemdef_received = false;
 	bool m_nodedef_received = false;
