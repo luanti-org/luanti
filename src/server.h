@@ -196,6 +196,11 @@ public:
 
 	void start();
 	void stop();
+
+#ifdef USE_NGTCP2_QUIC
+	// Set up the QUIC server certificate and start serving
+	void configureQuicServerCertificates();
+#endif
 	// Actual processing is done in another thread.
 	// This just checks if there was an error in that thread.
 	void step();
