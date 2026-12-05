@@ -29,6 +29,12 @@ public:
 	struct Animation {
 		std::unordered_map<scene::TrackId, TrackAnimation> tracks;
 	};
+	struct SpriteAnimation {
+		v2s16 p;
+		u16 num_frames;
+		f32 framelength;
+		bool select_horiz_by_yawpitch;
+	};
 
 	UnitSAO(ServerEnvironment *env, v3f pos);
 	virtual ~UnitSAO() = default;
@@ -104,6 +110,7 @@ public:
 	std::string generateSetPropertiesCommand(const ObjectProperties &prop) const;
 	static std::string generateUpdateBoneOverrideCommand(
 			const std::string &bone, const BoneOverride &props);
+	static std::string generateSetSpriteCommand(const SpriteAnimation &anim);
 	void sendPunchCommand();
 
 protected:
@@ -123,6 +130,8 @@ protected:
 	std::unordered_map<std::string, BoneOverride> m_bone_override;
 
 	AttachmentData m_attachment;
+
+	std::optional<SpriteAnimation> m_sprite_animation;
 
 	void clearAnyAttachments();
 	virtual void onMarkedForDeactivation() override {
