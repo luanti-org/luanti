@@ -54,7 +54,7 @@ also sets these fields in `gamedata`:
 * `reconnect_requested`: `true` if the server requested a reconnect
 * `access_denied_code`: code sent by the server when access was denied,
   or `nil` if the error was not caused by an access denied disconnect.
-  Possible values are:
+  Possible values are (see `AccessDeniedCode` in `src/network/networkprotocol.h`):
   * `0`: wrong password
   * `1`: unexpected data
   * `2`: singleplayer
@@ -65,7 +65,7 @@ also sets these fields in `gamedata`:
   * `7`: empty password
   * `8`: already connected
   * `9`: server failure
-  * `10`: custom string (the error message contains the reason)
+  * `10`: custom string, where `errormessage` contains the reason
   * `11`: server shutdown
   * `12`: server crash
 
