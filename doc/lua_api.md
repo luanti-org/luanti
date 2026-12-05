@@ -9643,6 +9643,16 @@ You **must not** mix names and track numbers to refer to the same animation.
 * `get_luaentity()`:
     * Returns the object's associated luaentity table, if there is one
     * Otherwise returns `nil` (e.g. for players)
+* `save()`:
+    * Requests update of the entity in the database, including its staticdata.
+    * If `static_save == false`, removes the entity from the database.
+    * Returns `true` in case of successful request. It will return `false`
+      in the following cases:
+        * The object is invalid
+        * The object has been removed
+        * The object is not an entity
+        * The server is in the process of shutting down
+        * The maximum number of entities in the corresponding mapblock exceeded
 * `get_entity_name()`:
     * **Deprecated**: Will be removed in a future version,
       use `:get_luaentity().name` instead.
