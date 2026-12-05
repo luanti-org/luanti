@@ -652,14 +652,10 @@ function core.get_background_escape_sequence(color)
 end
 
 function core.colorize(color, message)
-	local lines = tostring(message):split("\n", true)
+	-- Color the whole message at once: splitting it into lines would insert
+	-- color codes inside translation escape sequences that span lines.
 	local color_code = core.get_color_escape_sequence(color)
-
-	for i, line in ipairs(lines) do
-		lines[i] = color_code .. line
-	end
-
-	return table.concat(lines, "\n") .. core.get_color_escape_sequence("#fff")
+	return color_code .. tostring(message) .. core.get_color_escape_sequence("#fff")
 end
 
 
