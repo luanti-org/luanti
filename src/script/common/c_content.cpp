@@ -2652,9 +2652,10 @@ bool read_hud_change(lua_State *L, HudElementStat &stat, HudElement *elem, void 
 			if (elem->type == HUD_ELEM_TEXT) {
 				luaL_checktype(L, 4, LUA_TTABLE);
 				// Text HUDs require only x for the size parameter
-				elem->size = v2f(getfloatfield_default(L, 4, "x", 1), 0);
-			} else
+				elem->size = v2f(getfloatfield_default(L, 4, "x", 0), 0);
+			} else {
 				elem->size = read_v2f(L, 4);
+			}
 			*value = &elem->size;
 			break;
 		case HUD_STAT_Z_INDEX:
