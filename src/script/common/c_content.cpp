@@ -2476,13 +2476,14 @@ void read_hud_element(lua_State *L, HudElement *elem)
 	lua_pop(L, 1);
 
 	lua_getfield(L, 2, "size");
-	if (!lua_istable(L, -1))
+	if (!lua_istable(L, -1)) {
 		elem->size = v2f();
-	else if (elem->type == HUD_ELEM_TEXT) {
+	} else if (elem->type == HUD_ELEM_TEXT) {
 		// Text HUDs require only x for the size parameter
-		elem->size = v2f(getfloatfield_default(L, -1, "x", 1), 0);
-	} else
+		elem->size = v2f(getfloatfield_default(L, -1, "x", 0), 0);
+	} else {
 		elem->size = read_v2f(L, -1);
+	}
 	lua_pop(L, 1);
 
 	elem->name    = getstringfield_default(L, 2, "name", "");
