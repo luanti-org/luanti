@@ -812,6 +812,13 @@ MMVManip::~MMVManip()
 	}
 }
 
+MMVManip::MMVManip(const VoxelArea &area):
+		VoxelManipulator(),
+		m_map(nullptr)
+{
+	addArea(area);
+}
+
 void MMVManip::initialEmerge(v3s16 p_min, v3s16 p_max, bool load_if_inexistent)
 {
 	TimeTaker timer1("initialEmerge", &emerge_time);
@@ -941,6 +948,72 @@ void MMVManip::blitBackAll(std::map<v3s16, MapBlock*> *modified_blocks,
 
 	if (nload > 0) {
 		verbosestream << "blitBackAll: " << nload << " blocks had to be loaded for writing" << std::endl;
+	}
+}
+
+void MMVManip::blitBackDelta(v3s16 bpmin, v3s16 bpmax,
+	const std::map<v3s16, std::vector<MapNode>> &initial_border_nodes,
+	std::map<v3s16, MapBlock*> *modified_blocks,
+	std::vector<MapBlock*> *light_repair_blocks) const
+{
+	if (m_area.hasEmptyExtent())
+		return;
+	assert(m_map);
+
+	size_t nload = 0;
+
+	const auto loaded_blocks = getCoveredBlocks();
+	for (auto &it : loaded_blocks) {
+		if (!it.second)
+			continue;
+		v3s16 p = it.first;
+		MapBlock *block = m_map->getBlockNoCreateNoEx(p);
+		if (!block) {
+			if (!blockpos_over_max_limit(p)) {
+				block = m_map->emergeBlock(p, true);
+				nload++;
+			}
+		}
+		if (!block) {
+			warningstream << "blitBackDelta: Couldn't load block " << p
+				<< " to write data to map" << std::endl;
+			continue;
+		}
+
+		bool is_core = (p.X >= bpmin.X && p.X <= bpmax.X &&
+				p.Y >= bpmin.Y && p.Y <= bpmax.Y &&
+				p.Z >= bpmin.Z && p.Z <= bpmax.Z);
+
+		if (is_core) {
+			block->copyFrom(*this);
+			block->raiseModified(MOD_STATE_WRITE_NEEDED, MOD_REASON_VMANIP);
+			block->expireIsAirCache();
+
+			if (modified_blocks)
+				(*modified_blocks)[p] = block;
+		} else {
+			auto snap_it = initial_border_nodes.find(p);
+			const std::vector<MapNode> *snapshot =
+				(snap_it != initial_border_nodes.end()) ? &snap_it->second : nullptr;
+
+			bool modified = false;
+			bool needs_light_repair = false;
+			block->copyDeltaFrom(*this, snapshot, modified, needs_light_repair);
+
+			if (modified) {
+				block->raiseModified(MOD_STATE_WRITE_NEEDED, MOD_REASON_VMANIP);
+				block->expireIsAirCache();
+
+				if (modified_blocks)
+					(*modified_blocks)[p] = block;
+			}
+			if (needs_light_repair && light_repair_blocks)
+				light_repair_blocks->push_back(block);
+		}
+	}
+
+	if (nload > 0) {
+		verbosestream << "blitBackDelta: " << nload << " blocks had to be loaded for writing" << std::endl;
 	}
 }
 

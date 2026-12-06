@@ -310,6 +310,7 @@ public:
 	MMVManip(Map *map);
 	~MMVManip() override;
 	DISABLE_CLASS_COPY(MMVManip)
+	MMVManip(const VoxelArea &area);
 
 	/*
 		Loads specified area from map and *adds* it to the area already
@@ -336,6 +337,11 @@ public:
 	*/
 	void blitBackAll(std::map<v3s16, MapBlock*> * modified_blocks,
 		bool overwrite_generated = true) const;
+
+	void blitBackDelta(v3s16 bpmin, v3s16 bpmax,
+		const std::map<v3s16, std::vector<MapNode>> &initial_border_nodes,
+		std::map<v3s16, MapBlock*> *modified_blocks,
+		std::vector<MapBlock*> *light_repair_blocks) const;
 
 	/*
 		Creates a copy of this VManip including contents, the copy will not be

@@ -239,7 +239,7 @@ float MapgenCarpathian::getSteps(float noise)
 ////////////////////////////////////////////////////////////////////////////////
 
 
-void MapgenCarpathian::makeChunk(BlockMakeData *data)
+void MapgenCarpathian::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
@@ -256,11 +256,14 @@ void MapgenCarpathian::makeChunk(BlockMakeData *data)
 	full_node_min = (blockpos_min - 1) * MAP_BLOCKSIZE;
 	full_node_max = (blockpos_max + 2) * MAP_BLOCKSIZE - v3s16(1, 1, 1);
 
+	std::fill(m_boundary_above.begin(), m_boundary_above.end(), CONTENT_IGNORE);
+	std::fill(m_boundary_below.begin(), m_boundary_below.end(), CONTENT_IGNORE);
+
 	// Create a block-specific seed
 	blockseed = getBlockSeed2(full_node_min, seed);
 
 	// Generate terrain
-	s16 stone_surface_max_y = generateTerrain();
+	m_stone_surface_max_y = generateTerrain();
 
 	// Create heightmap
 	updateHeightmap(node_min, node_max);
@@ -271,34 +274,50 @@ void MapgenCarpathian::makeChunk(BlockMakeData *data)
 		generateBiomes();
 	}
 
-	// Generate tunnels, caverns and large randomwalk caves
+	// Generate tunnels and caverns
+	m_near_cavern = false;
 	if (flags & MG_CAVES) {
 		// Generate tunnels first as caverns confuse them
-		generateCavesNoiseIntersection(stone_surface_max_y);
+		generateCavesNoiseIntersection(m_stone_surface_max_y);
 
 		// Generate caverns
-		bool near_cavern = false;
 		if (spflags & MGCARPATHIAN_CAVERNS)
-			near_cavern = generateCavernsNoise(stone_surface_max_y);
-
-		// Generate large randomwalk caves
-		if (near_cavern)
-			// Disable large randomwalk caves in this mapchunk by setting
-			// 'large cave depth' to world base. Avoids excessive liquid in
-			// large caverns and floating blobs of overgenerated liquid.
-			generateCavesRandomWalk(stone_surface_max_y,
-				-MAX_MAP_GENERATION_LIMIT);
-		else
-			generateCavesRandomWalk(stone_surface_max_y, large_cave_depth);
+			m_near_cavern = generateCavernsNoise(m_stone_surface_max_y);
 	}
 
 	// Generate the registered ores
 	if (flags & MG_ORES)
 		m_emerge->oremgr->placeAllOres(this, blockseed, node_min, node_max);
 
+	this->vm = nullptr;
+	this->generating = false;
+}
+
+
+void MapgenCarpathian::makeChunkBorder(BlockMakeData *data)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm = data->vmanip;
+	this->ndef = data->nodedef;
+
+	// Generate large and small randomwalk caves
+	if (flags & MG_CAVES) {
+		if (m_near_cavern)
+			// Disable large randomwalk caves in this mapchunk by setting
+			// 'large cave depth' to world base. Avoids excessive liquid in
+			// large caverns and floating blobs of overgenerated liquid.
+			generateCavesRandomWalk(m_stone_surface_max_y,
+				-MAX_MAP_GENERATION_LIMIT);
+		else
+			generateCavesRandomWalk(m_stone_surface_max_y, large_cave_depth);
+	}
+
 	// Generate dungeons
 	if (flags & MG_DUNGEONS)
-		generateDungeons(stone_surface_max_y);
+		generateDungeons(m_stone_surface_max_y);
 
 	// Generate the registered decorations
 	if (flags & MG_DECORATIONS)
@@ -318,6 +337,13 @@ void MapgenCarpathian::makeChunk(BlockMakeData *data)
 	}
 
 	this->generating = false;
+}
+
+
+void MapgenCarpathian::makeChunk(BlockMakeData *data)
+{
+	makeChunkCore(data);
+	makeChunkBorder(data);
 }
 
 
@@ -501,7 +527,8 @@ int MapgenCarpathian::generateTerrain()
 				y++,
 				index3d += ystride,
 				VoxelArea::add_y(em, vi, 1)) {
-			if (vm->m_data[vi].getContent() != CONTENT_IGNORE)
+			bool is_core = (y >= node_min.Y && y <= node_max.Y);
+			if (is_core && vm->m_data[vi].getContent() != CONTENT_IGNORE)
 				continue;
 
 			// Combine height noises and apply 3D variation
@@ -540,14 +567,24 @@ int MapgenCarpathian::generateTerrain()
 				}
 			}
 
-			if (y < surface_level) { //TODO '<='
-				vm->m_data[vi] = mn_stone; // Stone
-				if (y > stone_surface_max_y)
-					stone_surface_max_y = y;
+			MapNode mn;
+			bool is_stone = (y < surface_level); //TODO '<='
+			if (is_stone) {
+				mn = mn_stone; // Stone
 			} else if (y <= water_level) {
-				vm->m_data[vi] = mn_water; // Sea water
+				mn = mn_water; // Sea water
 			} else {
-				vm->m_data[vi] = mn_air; // Air
+				mn = mn_air; // Air
+			}
+
+			if (y < node_min.Y) {
+				m_boundary_below[index2d] = mn.getContent();
+			} else if (y > node_max.Y) {
+				m_boundary_above[index2d] = mn.getContent();
+			} else {
+				vm->m_data[vi] = mn;
+				if (is_stone && y > stone_surface_max_y)
+					stone_surface_max_y = y;
 			}
 		}
 	}

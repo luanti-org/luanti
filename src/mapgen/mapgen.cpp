@@ -483,6 +483,8 @@ void Mapgen::propagateSunlight(v3s16 nmin, v3s16 nmax, bool propagate_shadow)
 	// NOTE: Direct access to the low 4 bits of param1 is okay here because,
 	// by definition, sunlight will never be in the night lightbank.
 
+	
+
 	for (int z = a.MinEdge.Z; z <= a.MaxEdge.Z; z++) {
 		for (int x = a.MinEdge.X; x <= a.MaxEdge.X; x++) {
 			// see if we can get a light value from the overtop
@@ -498,10 +500,19 @@ void Mapgen::propagateSunlight(v3s16 nmin, v3s16 nmax, bool propagate_shadow)
 
 			for (int y = a.MaxEdge.Y; y >= a.MinEdge.Y; y--) {
 				MapNode &n = vm->m_data[i];
-				if (!ndef->getLightingFlags(n).sunlight_propagates)
+				if (n.getContent() == CONTENT_IGNORE) {
+					content_t c_boundary = getBoundaryAbove(x, y, z);
+					if (c_boundary != CONTENT_IGNORE) {
+						if (!ndef->get(c_boundary).sunlight_propagates)
+							break;
+						vm->m_area.add_y(em, i, -1);
+						continue;
+					}
+				}
+				if (!ndef->get(n).sunlight_propagates)
 					break;
 				n.param1 = LIGHT_SUN;
-				VoxelArea::add_y(em, i, -1);
+				vm->m_area.add_y(em, i, -1);
 			}
 		}
 	}
@@ -585,8 +596,10 @@ MapgenBasic::MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerg
 	// Z-stride value for maps oversized for 1-up 1-down overgeneration
 	this->zstride_1u1d = csize.X * (csize.Y + 2);
 
-	//// Allocate heightmap
+	//// Allocate heightmap and y +/- 1 boundary scratch buffers
 	this->heightmap = new s16[csize.X * csize.Z];
+	m_boundary_above.assign(csize.X * csize.Z, CONTENT_IGNORE);
+	m_boundary_below.assign(csize.X * csize.Z, CONTENT_IGNORE);
 
 	//// Initialize biome generator
 	biomegen = emerge->biomegen;
@@ -644,8 +657,10 @@ void MapgenBasic::generateBiomes()
 		s16 biome_y_next = biomegen->getNextTransitionY(node_max.Y);
 
 		// Check node at base of mapchunk above, either a node of a previously
-		// generated mapchunk or if not, a node of overgenerated base terrain.
+		// generated mapchunk or if not, a node from the local boundary buffer.
 		content_t c_above = vm->m_data[vi + em.X].getContent();
+		if (c_above == CONTENT_IGNORE)
+			c_above = m_boundary_above[index];
 		bool air_above = c_above == CONTENT_AIR;
 		bool river_water_above = c_above == c_river_water_source;
 		bool water_above = c_above == c_water_source || river_water_above;
@@ -702,6 +717,8 @@ void MapgenBasic::generateBiomes()
 
 			if (c == c_stone) {
 				content_t c_below = vm->m_data[vi - em.X].getContent();
+				if (y == node_min.Y && c_below == CONTENT_IGNORE)
+					c_below = m_boundary_below[index];
 
 				// If the node below isn't solid, make this node stone, so that
 				// any top/filler nodes above are structurally supported.
@@ -765,6 +782,15 @@ void MapgenBasic::generateBiomes()
 	}
 }
 
+content_t MapgenBasic::getBoundaryAbove(s16 x, s16 y, s16 z) const
+{
+	if (y != node_max.Y + 1 ||
+			x < node_min.X || x > node_max.X ||
+			z < node_min.Z || z > node_max.Z)
+		return CONTENT_IGNORE;
+	u32 idx = (z - node_min.Z) * csize.X + (x - node_min.X);
+	return (idx < m_boundary_above.size()) ? m_boundary_above[idx] : CONTENT_IGNORE;
+}
 
 void MapgenBasic::dustTopNodes()
 {
@@ -794,6 +820,8 @@ void MapgenBasic::dustTopNodes()
 		} else if (c_full_max == CONTENT_IGNORE) {
 			vi = vm->m_area.index(x, node_max.Y + 1, z);
 			content_t c_max = vm->m_data[vi].getContent();
+			if (c_max == CONTENT_IGNORE)
+				c_max = m_boundary_above[index];
 
 			if (c_max == CONTENT_AIR)
 				y_start = node_max.Y;

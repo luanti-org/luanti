@@ -104,6 +104,12 @@ EmergeManager::EmergeManager(Server *server, MetricsBackend *mb)
 
 EmergeManager::~EmergeManager()
 {
+	{
+		std::lock_guard<std::mutex> lock(m_phase_mutex);
+		m_phase_stopping = true;
+	}
+	m_phase_cv.notify_all();
+
 	for (u32 i = 0; i != m_threads.size(); i++) {
 		EmergeThread *thread = m_threads[i];
 
@@ -248,6 +254,11 @@ void EmergeManager::startThreads()
 	if (m_threads_active)
 		return;
 
+	{
+		std::lock_guard<std::mutex> lock(m_phase_mutex);
+		m_phase_stopping = false;
+	}
+
 	for (u32 i = 0; i != m_threads.size(); i++)
 		m_threads[i]->start();
 
@@ -259,6 +270,12 @@ void EmergeManager::stopThreads()
 {
 	if (!m_threads_active)
 		return;
+
+	{
+		std::lock_guard<std::mutex> lock(m_phase_mutex);
+		m_phase_stopping = true;
+	}
+	m_phase_cv.notify_all();
 
 	// Request thread stop in parallel
 	for (u32 i = 0; i != m_threads.size(); i++) {
@@ -460,6 +477,67 @@ void EmergeManager::reportCompletedEmerge(EmergeAction action)
 {
 	assert((size_t)action < ARRLEN(m_completed_emerge_counter));
 	m_completed_emerge_counter[(int)action]->increment();
+}
+
+bool EmergeManager::acquireActiveChunk(v3s16 bpmin)
+{
+	std::unique_lock<std::mutex> lock(m_phase_mutex);
+	if (m_phase_stopping)
+		return false;
+	if (m_active_chunks.count(bpmin)) {
+		m_phase_cv.wait(lock, [&]() {
+			return m_phase_stopping || m_active_chunks.count(bpmin) == 0;
+		});
+		return false;
+	}
+	m_active_chunks.insert(bpmin);
+	return true;
+}
+
+void EmergeManager::releaseActiveChunk(v3s16 bpmin)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_phase_mutex);
+		m_active_chunks.erase(bpmin);
+	}
+	m_phase_cv.notify_all();
+}
+
+bool EmergeManager::acquirePhase2Lock(v3s16 minp, v3s16 maxp)
+{
+	std::unique_lock<std::mutex> lock(m_phase_mutex);
+	auto overlaps = [&]() {
+		for (const auto &r : m_phase2_regions) {
+			if (minp.X <= r.maxp.X && maxp.X >= r.minp.X &&
+					minp.Y <= r.maxp.Y && maxp.Y >= r.minp.Y &&
+					minp.Z <= r.maxp.Z && maxp.Z >= r.minp.Z)
+				return true;
+		}
+		return false;
+	};
+	m_phase_cv.wait(lock, [&]() {
+		return m_phase_stopping || !overlaps();
+	});
+	if (m_phase_stopping)
+		return false;
+	m_phase2_regions.push_back({minp, maxp});
+	return true;
+}
+
+void EmergeManager::releasePhase2Lock(v3s16 minp, v3s16 maxp)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_phase_mutex);
+		for (size_t i = 0; i < m_phase2_regions.size(); i++) {
+			if (m_phase2_regions[i].minp == minp &&
+					m_phase2_regions[i].maxp == maxp) {
+				m_phase2_regions[i] = m_phase2_regions.back();
+				m_phase2_regions.pop_back();
+				break;
+			}
+		}
+	}
+	m_phase_cv.notify_all();
 }
 
 
@@ -713,7 +791,7 @@ void *EmergeThread::run()
 		bool allow_gen = bedata.flags & BLOCK_EMERGE_ALLOW_GEN;
 		EMERGE_DBG_OUT("pos=" << pos << " allow_gen=" << allow_gen);
 
-		action = getBlockOrStartGen(pos, allow_gen, nullptr, &block, &bmdata);
+		action = getBlockOrStartGen(pos, false, nullptr, &block, &bmdata);
 
 		/* Try to load it */
 		if (action == EMERGE_FROM_DISK) {
@@ -726,42 +804,139 @@ void *EmergeThread::run()
 				m_db.loadBlock(pos, databuf);
 			}
 			// actually load it, then decide again
-			action = getBlockOrStartGen(pos, allow_gen, &databuf, &block, &bmdata);
+			action = getBlockOrStartGen(pos, false, &databuf, &block, &bmdata);
 			databuf.clear();
 		}
 
 		/* Generate it */
-		if (action == EMERGE_GENERATED) {
-			bool error = false;
-			m_trans_liquid = &bmdata.transforming_liquid;
+		if (action == EMERGE_CANCELLED && allow_gen) {
+			const v3s16 csize = m_emerge->mgparams->chunksize;
+			const v3s16 bpmin = EmergeManager::getContainingChunk(pos, csize);
+			const v3s16 bpmax = bpmin + csize - v3s16(1);
+			const v3s16 full_bpmin = bpmin - v3s16(1);
+			const v3s16 full_bpmax = bpmax + v3s16(1);
 
-			{
-				ScopeProfiler sp(g_profiler,
-					"EmergeThread: Mapgen::makeChunk", SPT_AVG);
+			if (!m_map->blockpos_over_mapgen_limit(full_bpmin) &&
+					!m_map->blockpos_over_mapgen_limit(full_bpmax)) {
+				while (!stopRequested()) {
+					EmergeManager::ActiveChunkGuard active_guard(m_emerge, bpmin);
+					if (!active_guard.acquired()) {
+						if (stopRequested())
+							break;
+						action = getBlockOrStartGen(pos, false, &databuf, &block, &bmdata);
+						if (action == EMERGE_FROM_MEMORY)
+							break;
+						action = EMERGE_CANCELLED;
+						continue;
+					}
 
-				m_mapgen->makeChunk(&bmdata);
-			}
+					// Phase 1: lock-free core terrain, biomes, ores, and noise caves
+					std::unique_ptr<MMVManip> phase1_vm;
+					if (m_mapgen->hasCorePhase()) {
+						const v3s16 full_node_min = full_bpmin * MAP_BLOCKSIZE;
+						const v3s16 full_node_max = (full_bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
+						const v3s16 node_min = bpmin * MAP_BLOCKSIZE;
+						const v3s16 node_max = (bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
 
-			{
-				ScopeProfiler sp(g_profiler,
-					"EmergeThread: Lua on_generated", SPT_AVG);
+						phase1_vm = std::make_unique<MMVManip>(
+							VoxelArea(full_node_min, full_node_max));
+						std::fill_n(phase1_vm->m_data,
+							phase1_vm->m_area.getVolume(), MapNode(CONTENT_IGNORE));
+						std::fill_n(phase1_vm->m_flags,
+							phase1_vm->m_area.getVolume(), VOXELFLAG_NO_DATA);
+						for (s16 z = node_min.Z; z <= node_max.Z; z++)
+						for (s16 y = node_min.Y; y <= node_max.Y; y++) {
+							u32 idx = phase1_vm->m_area.index(node_min.X, y, z);
+							std::fill_n(&phase1_vm->m_flags[idx],
+								node_max.X - node_min.X + 1, 0);
+						}
 
-				try {
-					m_script->on_generated(&bmdata, m_mapgen->blockseed);
-				} catch (const LuaError &e) {
-					m_server->setAsyncFatalError(e);
-					error = true;
+						BlockMakeData phase1_data;
+						phase1_data.vmanip = phase1_vm.get();
+						phase1_data.seed = m_emerge->mgparams->seed;
+						phase1_data.blockpos_min = bpmin;
+						phase1_data.blockpos_max = bpmax;
+						phase1_data.nodedef = m_server->ndef();
+
+						{
+							ScopeProfiler sp(g_profiler,
+								"EmergeThread: Mapgen::makeChunkCore", SPT_AVG);
+							m_mapgen->makeChunkCore(&phase1_data);
+						}
+						phase1_data.vmanip = nullptr;
+					}
+
+					// Acquire 3x3x3 border lock before snapshotting ServerMap
+					EmergeManager::Phase2LockGuard phase2_guard(
+						m_emerge, full_bpmin, full_bpmax);
+					if (!phase2_guard.acquired()) {
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+						break;
+					}
+
+					action = getBlockOrStartGen(pos, true, &databuf, &block, &bmdata);
+					if (action != EMERGE_GENERATED) {
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+						break;
+					}
+
+					if (phase1_vm) {
+						const v3s16 node_min = bpmin * MAP_BLOCKSIZE;
+						const v3s16 node_max = (bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
+						MMVManip *dst = bmdata.vmanip;
+						for (s16 z = node_min.Z; z <= node_max.Z; z++)
+						for (s16 y = node_min.Y; y <= node_max.Y; y++) {
+							u32 dst_i = dst->m_area.index(node_min.X, y, z);
+							u32 src_i = phase1_vm->m_area.index(node_min.X, y, z);
+							for (s16 x = node_min.X; x <= node_max.X; x++, dst_i++, src_i++) {
+								if (dst->m_data[dst_i].getContent() == CONTENT_IGNORE) {
+									dst->m_data[dst_i] = phase1_vm->m_data[src_i];
+									dst->m_flags[dst_i] &= ~VOXELFLAG_NO_DATA;
+								}
+							}
+						}
+						phase1_vm.reset();
+					}
+
+					// Phase 2: border-locked caves, dungeons, decorations, lighting, Lua
+					bool error = false;
+					m_trans_liquid = &bmdata.transforming_liquid;
+
+					{
+						ScopeProfiler sp(g_profiler,
+							"EmergeThread: Mapgen::makeChunkBorder", SPT_AVG);
+						m_mapgen->makeChunkBorder(&bmdata);
+					}
+
+					{
+						ScopeProfiler sp(g_profiler,
+							"EmergeThread: Lua on_generated", SPT_AVG);
+
+						try {
+							m_script->on_generated(&bmdata, m_mapgen->blockseed);
+						} catch (const LuaError &e) {
+							m_server->setAsyncFatalError(e);
+							error = true;
+						}
+					}
+
+					if (!error) {
+						block = finishGen(pos, &bmdata, &modified_blocks);
+					} else {
+						Server::EnvAutoLock envlock(m_server);
+						m_map->cancelBlockMake(&bmdata);
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+					}
+					if (!block || error)
+						action = EMERGE_ERRORED;
+
+					m_trans_liquid = nullptr;
+					break;
 				}
 			}
-
-			if (!error)
-				block = finishGen(pos, &bmdata, &modified_blocks);
-			else
-				m_map->cancelBlockMake(&bmdata);
-			if (!block || error)
-				action = EMERGE_ERRORED;
-
-			m_trans_liquid = nullptr;
 		}
 
 		runCompletionCallbacks(pos, action, bedata.callbacks);

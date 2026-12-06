@@ -200,13 +200,11 @@ int MapgenFractal::getSpawnLevelAtPoint(v2s16 p)
 }
 
 
-void MapgenFractal::makeChunk(BlockMakeData *data)
+void MapgenFractal::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
 	assert(data->nodedef);
-
-	//TimeTaker t("makeChunk");
 
 	this->generating = true;
 	this->vm = data->vmanip;
@@ -219,10 +217,13 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 	full_node_min = (blockpos_min - 1) * MAP_BLOCKSIZE;
 	full_node_max = (blockpos_max + 2) * MAP_BLOCKSIZE - v3s16(1, 1, 1);
 
+	std::fill(m_boundary_above.begin(), m_boundary_above.end(), CONTENT_IGNORE);
+	std::fill(m_boundary_below.begin(), m_boundary_below.end(), CONTENT_IGNORE);
+
 	blockseed = getBlockSeed2(full_node_min, seed);
 
 	// Generate fractal and optional terrain
-	s16 stone_surface_max_y = generateTerrain();
+	m_stone_surface_max_y = generateTerrain();
 
 	// Create heightmap
 	updateHeightmap(node_min, node_max);
@@ -233,19 +234,35 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 		generateBiomes();
 	}
 
-	// Generate tunnels and randomwalk caves
-	if (flags & MG_CAVES) {
-		generateCavesNoiseIntersection(stone_surface_max_y);
-		generateCavesRandomWalk(stone_surface_max_y, large_cave_depth);
-	}
+	// Generate tunnels
+	if (flags & MG_CAVES)
+		generateCavesNoiseIntersection(m_stone_surface_max_y);
 
 	// Generate the registered ores
 	if (flags & MG_ORES)
 		m_emerge->oremgr->placeAllOres(this, blockseed, node_min, node_max);
 
+	this->vm = nullptr;
+	this->generating = false;
+}
+
+
+void MapgenFractal::makeChunkBorder(BlockMakeData *data)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm = data->vmanip;
+	this->ndef = data->nodedef;
+
+	// Generate randomwalk caves
+	if (flags & MG_CAVES)
+		generateCavesRandomWalk(m_stone_surface_max_y, large_cave_depth);
+
 	// Generate dungeons
 	if (flags & MG_DUNGEONS)
-		generateDungeons(stone_surface_max_y);
+		generateDungeons(m_stone_surface_max_y);
 
 	// Generate the registered decorations
 	if (flags & MG_DECORATIONS)
@@ -265,8 +282,13 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 			full_node_min, full_node_max);
 
 	this->generating = false;
+}
 
-	//printf("makeChunk: %lums\n", t.stop());
+
+void MapgenFractal::makeChunk(BlockMakeData *data)
+{
+	makeChunkCore(data);
+	makeChunkBorder(data);
 }
 
 
@@ -415,23 +437,34 @@ s16 MapgenFractal::generateTerrain()
 	for (s16 z = node_min.Z; z <= node_max.Z; z++) {
 		for (s16 y = node_min.Y - 1; y <= node_max.Y + 1; y++) {
 			u32 vi = vm->m_area.index(node_min.X, y, z);
+			bool is_core = (y >= node_min.Y && y <= node_max.Y);
 			for (s16 x = node_min.X; x <= node_max.X; x++, vi++, index2d++) {
-				if (vm->m_data[vi].getContent() != CONTENT_IGNORE)
+				if (is_core && vm->m_data[vi].getContent() != CONTENT_IGNORE)
 					continue;
 
 				s16 seabed_height = -MAX_MAP_GENERATION_LIMIT;
 				if (noise_seabed)
 					seabed_height = noise_seabed->result[index2d];
 
-				if (((spflags & MGFRACTAL_TERRAIN) && y <= seabed_height) ||
-						getFractalAtPoint(x, y, z)) {
-					vm->m_data[vi] = n_stone;
-					if (y > stone_surface_max_y)
-						stone_surface_max_y = y;
+				MapNode mn;
+				bool is_stone = ((spflags & MGFRACTAL_TERRAIN) && y <= seabed_height) ||
+					getFractalAtPoint(x, y, z);
+				if (is_stone) {
+					mn = n_stone;
 				} else if ((spflags & MGFRACTAL_TERRAIN) && y <= water_level) {
-					vm->m_data[vi] = n_water;
+					mn = n_water;
 				} else {
-					vm->m_data[vi] = n_air;
+					mn = n_air;
+				}
+
+				if (y < node_min.Y) {
+					m_boundary_below[index2d] = mn.getContent();
+				} else if (y > node_max.Y) {
+					m_boundary_above[index2d] = mn.getContent();
+				} else {
+					vm->m_data[vi] = mn;
+					if (is_stone && y > stone_surface_max_y)
+						stone_surface_max_y = y;
 				}
 			}
 			index2d -= ystride;

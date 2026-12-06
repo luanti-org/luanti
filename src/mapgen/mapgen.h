@@ -221,6 +221,11 @@ public:
 	 */
 	void spreadLight(const v3s16 &nmin, const v3s16 &nmax);
 
+	virtual content_t getBoundaryAbove(s16 x, s16 y, s16 z) const { return CONTENT_IGNORE; }
+
+	virtual bool hasCorePhase() const { return false; }
+	virtual void makeChunkCore(BlockMakeData *data) {}
+	virtual void makeChunkBorder(BlockMakeData *data) { makeChunk(data); }
 	virtual void makeChunk(BlockMakeData *data) {}
 	virtual int getGroundLevelAtPoint(v2s16 p) { return 0; }
 
@@ -305,6 +310,13 @@ protected:
 	int zstride;
 	int zstride_1d;
 	int zstride_1u1d;
+
+	content_t getBoundaryAbove(s16 x, s16 y, s16 z) const override;
+
+	std::vector<content_t> m_boundary_above;
+	std::vector<content_t> m_boundary_below;
+	s16 m_stone_surface_max_y = -MAX_MAP_GENERATION_LIMIT;
+	bool m_near_cavern = false;
 
 	u32 spflags;
 

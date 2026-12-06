@@ -122,6 +122,10 @@ public:
 
 	virtual MapgenType getType() const { return MAPGEN_V6; }
 
+	bool hasCorePhase() const override { return true; }
+	void makeChunkCore(BlockMakeData *data) override;
+	void makeChunkBorder(BlockMakeData *data) override;
+	content_t getBoundaryAbove(s16 x, s16 y, s16 z) const override;
 	void makeChunk(BlockMakeData *data);
 	int getGroundLevelAtPoint(v2s16 p);
 	int getSpawnLevelAtPoint(v2s16 p);
@@ -154,4 +158,8 @@ public:
 	void growGrass();
 	void placeTreesAndJungleGrass();
 	virtual void generateCaves(int max_stone_y);
+
+private:
+	s16 m_stone_surface_max_y = -MAX_MAP_GENERATION_LIMIT;
+	std::vector<content_t> m_boundary_above;
 };

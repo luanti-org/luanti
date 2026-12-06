@@ -4,6 +4,7 @@
 
 #include "servermap.h"
 
+#include <algorithm>
 #include "map.h"
 #include "mapsector.h"
 #include "filesys.h"
@@ -205,12 +206,6 @@ bool ServerMap::initBlockMake(v3s16 blockpos, BlockMakeData *data)
 	const v3s16 bpmin = EmergeManager::getContainingChunk(blockpos, csize);
 	const v3s16 bpmax = bpmin + csize - v3s16(1);
 
-	if (!m_chunks_in_progress.insert(bpmin).second)
-		return false;
-
-	bool enable_mapgen_debug_info = m_emerge->enable_mapgen_debug_info;
-	EMERGE_DBG_OUT("initBlockMake(): " << bpmin << " - " << bpmax);
-
 	const v3s16 full_bpmin = bpmin - EMERGE_EXTRA_BORDER;
 	const v3s16 full_bpmax = bpmax + EMERGE_EXTRA_BORDER;
 
@@ -218,6 +213,12 @@ bool ServerMap::initBlockMake(v3s16 blockpos, BlockMakeData *data)
 	if (blockpos_over_mapgen_limit(full_bpmin) ||
 			blockpos_over_mapgen_limit(full_bpmax))
 		return false;
+
+	if (!m_chunks_in_progress.insert(bpmin).second)
+		return false;
+
+	bool enable_mapgen_debug_info = m_emerge->enable_mapgen_debug_info;
+	EMERGE_DBG_OUT("initBlockMake(): " << bpmin << " - " << bpmax);
 
 	data->seed = getSeed();
 	data->blockpos_min = bpmin;
@@ -254,6 +255,38 @@ bool ServerMap::initBlockMake(v3s16 blockpos, BlockMakeData *data)
 	data->vmanip = new MMVManip(this);
 	data->vmanip->initialEmerge(full_bpmin, full_bpmax, false);
 
+	/*
+		Snapshot already-generated border blocks so finishBlockMake() can
+		delta-blit only mapgen changes without clobbering concurrent
+		main-thread edits (LBMs, ABMs, Lua VoxelManip, player edits).
+	*/
+	data->initial_border_nodes.clear();
+	for (s16 z = full_bpmin.Z; z <= full_bpmax.Z; z++)
+	for (s16 y = full_bpmin.Y; y <= full_bpmax.Y; y++)
+	for (s16 x = full_bpmin.X; x <= full_bpmax.X; x++) {
+		if (x >= bpmin.X && x <= bpmax.X &&
+				y >= bpmin.Y && y <= bpmax.Y &&
+				z >= bpmin.Z && z <= bpmax.Z)
+			continue;
+
+		v3s16 p(x, y, z);
+		MapBlock *block = getBlockNoCreateNoEx(p);
+		if (!block || !block->isGenerated())
+			continue;
+
+		auto &snapshot = data->initial_border_nodes[p];
+		snapshot.resize(MAP_BLOCKSIZE * MAP_BLOCKSIZE * MAP_BLOCKSIZE);
+		v3s16 p_rel = p * MAP_BLOCKSIZE;
+		for (s16 dz = 0; dz < MAP_BLOCKSIZE; dz++)
+		for (s16 dy = 0; dy < MAP_BLOCKSIZE; dy++) {
+			u32 vm_idx = data->vmanip->m_area.index(
+				p_rel.X, p_rel.Y + dy, p_rel.Z + dz);
+			u32 snap_idx = dz * (MAP_BLOCKSIZE * MAP_BLOCKSIZE) + dy * MAP_BLOCKSIZE;
+			std::copy_n(&data->vmanip->m_data[vm_idx], MAP_BLOCKSIZE,
+				&snapshot[snap_idx]);
+		}
+	}
+
 	// Data is ready now.
 	return true;
 }
@@ -271,6 +304,8 @@ void ServerMap::cancelBlockMake(BlockMakeData *data)
 		if (block)
 			block->refDrop();
 	}
+
+	m_chunks_in_progress.erase(data->blockpos_min);
 }
 
 void ServerMap::finishBlockMake(BlockMakeData *data,
@@ -286,10 +321,12 @@ void ServerMap::finishBlockMake(BlockMakeData *data,
 	EMERGE_DBG_OUT("finishBlockMake(): " << bpmin << " - " << bpmax);
 
 	/*
-		Blit generated stuff to map
-		NOTE: blitBackAll adds nearly everything to changed_blocks
+		Delta-blit generated stuff to map so untouched border voxels
+		modified by the main thread are preserved.
 	*/
-	data->vmanip->blitBackAll(changed_blocks);
+	std::vector<MapBlock *> light_repair_blocks;
+	data->vmanip->blitBackDelta(bpmin, bpmax, data->initial_border_nodes,
+		changed_blocks, &light_repair_blocks);
 
 	EMERGE_DBG_OUT("finishBlockMake: changed_blocks.size()="
 		<< changed_blocks->size());
@@ -349,6 +386,11 @@ void ServerMap::finishBlockMake(BlockMakeData *data,
 			// of LBMs and other stuff.
 			block->setTimestampNoChangedFlag(now);
 		}
+	}
+
+	for (MapBlock *block : light_repair_blocks) {
+		if (!block->isOrphan())
+			voxalgo::repair_block_light(this, block, changed_blocks);
 	}
 
 	m_chunks_in_progress.erase(bpmin);

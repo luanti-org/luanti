@@ -233,6 +233,74 @@ void MapBlock::copyFrom(const VoxelManipulator &src)
 	tryShrinkNodes();
 }
 
+void MapBlock::copyDeltaFrom(const VoxelManipulator &src,
+	const std::vector<MapNode> *snapshot, bool &modified, bool &needs_light_repair)
+{
+	modified = false;
+	needs_light_repair = false;
+
+	if (snapshot) {
+		assert(snapshot->size() == nodecount);
+		for (s16 dz = 0; dz < MAP_BLOCKSIZE; dz++)
+		for (s16 dy = 0; dy < MAP_BLOCKSIZE; dy++) {
+			u32 src_idx = src.m_area.index(
+				m_pos_relative.X, m_pos_relative.Y + dy, m_pos_relative.Z + dz);
+			u32 block_idx = dz * zstride + dy * ystride;
+			for (s16 dx = 0; dx < MAP_BLOCKSIZE; dx++, src_idx++, block_idx++) {
+				const MapNode &old_n = (*snapshot)[block_idx];
+				const MapNode &new_n = src.m_data[src_idx];
+				if (new_n == old_n)
+					continue;
+
+				const MapNode live_n = getNodeNoCheck(dx, dy, dz);
+				if (new_n.getContent() != old_n.getContent() ||
+						new_n.param2 != old_n.param2) {
+					if (new_n.getContent() != CONTENT_IGNORE) {
+						expandNodesIfNeeded();
+						data[block_idx] = new_n;
+						modified = true;
+					}
+				} else {
+					// Only param1 (light) changed
+					if (live_n.getContent() == old_n.getContent()) {
+						MapNode updated = live_n;
+						updated.param1 = new_n.param1;
+						if (updated != live_n) {
+							expandNodesIfNeeded();
+							data[block_idx] = updated;
+							modified = true;
+						}
+					} else {
+						needs_light_repair = true;
+					}
+				}
+			}
+		}
+	} else {
+		for (s16 dz = 0; dz < MAP_BLOCKSIZE; dz++)
+		for (s16 dy = 0; dy < MAP_BLOCKSIZE; dy++) {
+			u32 src_idx = src.m_area.index(
+				m_pos_relative.X, m_pos_relative.Y + dy, m_pos_relative.Z + dz);
+			u32 block_idx = dz * zstride + dy * ystride;
+			for (s16 dx = 0; dx < MAP_BLOCKSIZE; dx++, src_idx++, block_idx++) {
+				const MapNode &new_n = src.m_data[src_idx];
+				if ((src.m_flags[src_idx] & VOXELFLAG_NO_DATA) || new_n.getContent() == CONTENT_IGNORE)
+					continue;
+
+				const MapNode live_n = getNodeNoCheck(dx, dy, dz);
+				if (new_n != live_n) {
+					expandNodesIfNeeded();
+					data[block_idx] = new_n;
+					modified = true;
+				}
+			}
+		}
+	}
+
+	if (modified)
+		tryShrinkNodes();
+}
+
 void MapBlock::reallocate(u32 count, MapNode n)
 {
 	assert(count == 1 || count == nodecount);

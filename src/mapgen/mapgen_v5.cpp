@@ -180,7 +180,7 @@ int MapgenV5::getSpawnLevelAtPoint(v2s16 p)
 }
 
 
-void MapgenV5::makeChunk(BlockMakeData *data)
+void MapgenV5::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
@@ -189,7 +189,6 @@ void MapgenV5::makeChunk(BlockMakeData *data)
 	this->generating = true;
 	this->vm   = data->vmanip;
 	this->ndef = data->nodedef;
-	//TimeTaker t("makeChunk");
 
 	v3s16 blockpos_min = data->blockpos_min;
 	v3s16 blockpos_max = data->blockpos_max;
@@ -198,11 +197,14 @@ void MapgenV5::makeChunk(BlockMakeData *data)
 	full_node_min = (blockpos_min - 1) * MAP_BLOCKSIZE;
 	full_node_max = (blockpos_max + 2) * MAP_BLOCKSIZE - v3s16(1, 1, 1);
 
+	std::fill(m_boundary_above.begin(), m_boundary_above.end(), CONTENT_IGNORE);
+	std::fill(m_boundary_below.begin(), m_boundary_below.end(), CONTENT_IGNORE);
+
 	// Create a block-specific seed
 	blockseed = getBlockSeed2(full_node_min, seed);
 
 	// Generate base terrain
-	s16 stone_surface_max_y = generateBaseTerrain();
+	m_stone_surface_max_y = generateBaseTerrain();
 
 	// Create heightmap
 	updateHeightmap(node_min, node_max);
@@ -213,34 +215,50 @@ void MapgenV5::makeChunk(BlockMakeData *data)
 		generateBiomes();
 	}
 
-	// Generate tunnels, caverns and large randomwalk caves
+	// Generate tunnels and caverns
+	m_near_cavern = false;
 	if (flags & MG_CAVES) {
 		// Generate tunnels first as caverns confuse them
-		generateCavesNoiseIntersection(stone_surface_max_y);
+		generateCavesNoiseIntersection(m_stone_surface_max_y);
 
 		// Generate caverns
-		bool near_cavern = false;
 		if (spflags & MGV5_CAVERNS)
-			near_cavern = generateCavernsNoise(stone_surface_max_y);
-
-		// Generate large randomwalk caves
-		if (near_cavern)
-			// Disable large randomwalk caves in this mapchunk by setting
-			// 'large cave depth' to world base. Avoids excessive liquid in
-			// large caverns and floating blobs of overgenerated liquid.
-			generateCavesRandomWalk(stone_surface_max_y,
-				-MAX_MAP_GENERATION_LIMIT);
-		else
-			generateCavesRandomWalk(stone_surface_max_y, large_cave_depth);
+			m_near_cavern = generateCavernsNoise(m_stone_surface_max_y);
 	}
 
 	// Generate the registered ores
 	if (flags & MG_ORES)
 		m_emerge->oremgr->placeAllOres(this, blockseed, node_min, node_max);
 
+	this->vm = nullptr;
+	this->generating = false;
+}
+
+
+void MapgenV5::makeChunkBorder(BlockMakeData *data)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm   = data->vmanip;
+	this->ndef = data->nodedef;
+
+	// Generate large and small randomwalk caves
+	if (flags & MG_CAVES) {
+		if (m_near_cavern)
+			// Disable large randomwalk caves in this mapchunk by setting
+			// 'large cave depth' to world base. Avoids excessive liquid in
+			// large caverns and floating blobs of overgenerated liquid.
+			generateCavesRandomWalk(m_stone_surface_max_y,
+				-MAX_MAP_GENERATION_LIMIT);
+		else
+			generateCavesRandomWalk(m_stone_surface_max_y, large_cave_depth);
+	}
+
 	// Generate dungeons and desert temples
 	if (flags & MG_DUNGEONS)
-		generateDungeons(stone_surface_max_y);
+		generateDungeons(m_stone_surface_max_y);
 
 	// Generate the registered decorations
 	if (flags & MG_DECORATIONS)
@@ -249,8 +267,6 @@ void MapgenV5::makeChunk(BlockMakeData *data)
 	// Sprinkle some dust on top after everything else was generated
 	if (flags & MG_BIOMES)
 		dustTopNodes();
-
-	//printf("makeChunk: %dms\n", t.stop());
 
 	// Add top and bottom side of water to transforming_liquid queue
 	updateLiquid(&data->transforming_liquid, full_node_min, full_node_max);
@@ -262,6 +278,13 @@ void MapgenV5::makeChunk(BlockMakeData *data)
 	}
 
 	this->generating = false;
+}
+
+
+void MapgenV5::makeChunk(BlockMakeData *data)
+{
+	makeChunkCore(data);
+	makeChunkBorder(data);
 }
 
 
@@ -279,9 +302,6 @@ int MapgenV5::generateBaseTerrain()
 		for (s16 y=node_min.Y - 1; y<=node_max.Y + 1; y++) {
 			u32 vi = vm->m_area.index(node_min.X, y, z);
 			for (s16 x=node_min.X; x<=node_max.X; x++, vi++, index++, index2d++) {
-				if (vm->m_data[vi].getContent() != CONTENT_IGNORE)
-					continue;
-
 				float f = 0.55 + noise_factor->result[index2d];
 				if (f < 0.01)
 					f = 0.01;
@@ -289,14 +309,20 @@ int MapgenV5::generateBaseTerrain()
 					f *= 1.6;
 				float h = noise_height->result[index2d];
 
+				content_t c;
 				if (noise_ground->result[index] * f < y - h) {
-					if (y <= water_level)
-						vm->m_data[vi] = MapNode(c_water_source);
-					else
-						vm->m_data[vi] = MapNode(CONTENT_AIR);
+					c = (y <= water_level) ? c_water_source : CONTENT_AIR;
 				} else {
-					vm->m_data[vi] = MapNode(c_stone);
-					if (y > stone_surface_max_y)
+					c = c_stone;
+				}
+
+				if (y < node_min.Y) {
+					m_boundary_below[index2d] = c;
+				} else if (y > node_max.Y) {
+					m_boundary_above[index2d] = c;
+				} else if (vm->m_data[vi].getContent() == CONTENT_IGNORE) {
+					vm->m_data[vi] = MapNode(c);
+					if (c == c_stone && y > stone_surface_max_y)
 						stone_surface_max_y = y;
 				}
 			}

@@ -287,6 +287,12 @@ public:
 	// Copies data from VoxelManipulator to getPosRelative()
 	void copyFrom(const VoxelManipulator &src);
 
+	// Selectively copies changed nodes from VoxelManipulator without
+	// overwriting untouched voxels or clobbering concurrent content edits.
+	void copyDeltaFrom(const VoxelManipulator &src,
+		const std::vector<MapNode> *snapshot, bool &modified,
+		bool &needs_light_repair);
+
 	// Update is air flag.
 	// Sets m_is_air to appropriate value.
 	void actuallyUpdateIsAir();

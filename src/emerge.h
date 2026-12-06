@@ -6,6 +6,11 @@
 
 #include <unordered_map>
 #include <mutex>
+#include <condition_variable>
+#include <map>
+#include <mutex>
+#include <set>
+#include <vector>
 #include "network/networkprotocol.h"
 #include "irr_v3d.h"
 #include "util/metricsbackend.h"
@@ -41,6 +46,7 @@ struct BlockMakeData {
 	v3s16 blockpos_max;
 	UniqueQueue<v3s16> transforming_liquid;
 	const NodeDefManager *nodedef = nullptr;
+	std::map<v3s16, std::vector<MapNode>> initial_border_nodes;
 
 	BlockMakeData() = default;
 
@@ -206,6 +212,62 @@ private:
 	std::mutex m_queue_mutex;
 	std::unordered_map<v3s16, BlockEmergeData> m_blocks_enqueued;
 	std::unordered_map<session_t, u32> m_peer_queue_count;
+
+	std::mutex m_phase_mutex;
+	std::condition_variable m_phase_cv;
+	bool m_phase_stopping = false;
+	std::set<v3s16> m_active_chunks;
+	struct Phase2Region {
+		v3s16 minp;
+		v3s16 maxp;
+	};
+	std::vector<Phase2Region> m_phase2_regions;
+
+	bool acquireActiveChunk(v3s16 bpmin);
+	void releaseActiveChunk(v3s16 bpmin);
+	bool acquirePhase2Lock(v3s16 minp, v3s16 maxp);
+	void releasePhase2Lock(v3s16 minp, v3s16 maxp);
+
+	class ActiveChunkGuard {
+	public:
+		ActiveChunkGuard(EmergeManager *emerge, v3s16 bpmin) :
+			m_emerge(emerge), m_bpmin(bpmin)
+		{
+			m_acquired = m_emerge->acquireActiveChunk(m_bpmin);
+		}
+		~ActiveChunkGuard()
+		{
+			if (m_acquired)
+				m_emerge->releaseActiveChunk(m_bpmin);
+		}
+		DISABLE_CLASS_COPY(ActiveChunkGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		v3s16 m_bpmin;
+		bool m_acquired = false;
+	};
+
+	class Phase2LockGuard {
+	public:
+		Phase2LockGuard(EmergeManager *emerge, v3s16 minp, v3s16 maxp) :
+			m_emerge(emerge), m_minp(minp), m_maxp(maxp)
+		{
+			m_acquired = m_emerge->acquirePhase2Lock(m_minp, m_maxp);
+		}
+		~Phase2LockGuard()
+		{
+			if (m_acquired)
+				m_emerge->releasePhase2Lock(m_minp, m_maxp);
+		}
+		DISABLE_CLASS_COPY(Phase2LockGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		v3s16 m_minp;
+		v3s16 m_maxp;
+		bool m_acquired = false;
+	};
 
 	u32 m_qlimit_total;
 	u32 m_qlimit_diskonly;
