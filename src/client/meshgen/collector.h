@@ -24,17 +24,19 @@ struct PreMeshBuffer
 	}
 
 	/// @brief Colorizes vertices as indicated by tile layer
-	void applyTileColor()
+	/// @param use_aux_color if true, the color is stored in the
+	/// `AuxColor` vertex attribute (for the mapblocks meshes),
+	/// otherwise in the `Color` attribute (for the objects meshes)
+	void applyTileColor(bool use_aux_color = true)
 	{
 		video::SColor tc = layer.color;
 		if (tc == video::SColor(0xFFFFFFFF))
 			return;
 		for (auto &vertex : vertices) {
-			video::SColor *c = &vertex.Color;
-			c->set(c->getAlpha(),
-				c->getRed() * tc.getRed() / 255U,
-				c->getGreen() * tc.getGreen() / 255U,
-				c->getBlue() * tc.getBlue() / 255U);
+			video::SColor &c = use_aux_color ? vertex.AuxColor : vertex.Color;
+			c.setRed(tc.getRed());
+			c.setGreen(tc.getGreen());
+			c.setBlue(tc.getBlue());
 		}
 	}
 

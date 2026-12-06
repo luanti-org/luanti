@@ -41,17 +41,17 @@ struct S3DVertex
 {
 	//! default constructor
 	constexpr S3DVertex() :
-			Color(0xffffffff), Aux(0) {}
+			Color(0xffffffff), Aux(0), AuxColor(0xffffffff) {}
 
 	//! constructor
-	constexpr S3DVertex(f32 x, f32 y, f32 z, f32 nx, f32 ny, f32 nz, SColor c, f32 tu, f32 tv, u16 a = 0) :
-			Pos(x, y, z), Normal(nx, ny, nz), Color(c), TCoords(tu, tv), Aux(a) {}
+	constexpr S3DVertex(f32 x, f32 y, f32 z, f32 nx, f32 ny, f32 nz, SColor c, f32 tu, f32 tv, u16 a = 0, SColor ac = SColor(0xffffffff)) :
+			Pos(x, y, z), Normal(nx, ny, nz), Color(c), TCoords(tu, tv), Aux(a), AuxColor(ac) {}
 
 	//! constructor
 	constexpr S3DVertex(const core::vector3df &pos, const core::vector3df &normal,
-			SColor color, const core::vector2df &tcoords, u16 aux = 0) :
+			SColor color, const core::vector2df &tcoords, u16 aux = 0, SColor auxcolor = SColor(0xffffffff)) :
 			Pos(pos),
-			Normal(normal), Color(color), TCoords(tcoords), Aux(aux) {}
+			Normal(normal), Color(color), TCoords(tcoords), Aux(aux), AuxColor(auxcolor) {}
 
 	//! Position
 	core::vector3df Pos;
@@ -68,18 +68,21 @@ struct S3DVertex
 	//! Auxiliary value (free to use)
 	u16 Aux;
 
+	//! Auxiliary color (free to use, defaults to white)
+	SColor AuxColor;
+
 	constexpr bool operator==(const S3DVertex &other) const
 	{
 		return ((Pos == other.Pos) && (Normal == other.Normal) &&
 				(Color == other.Color) && (TCoords == other.TCoords) &&
-				(Aux == other.Aux));
+				(Aux == other.Aux) && (AuxColor == other.AuxColor));
 	}
 
 	constexpr bool operator!=(const S3DVertex &other) const
 	{
 		return ((Pos != other.Pos) || (Normal != other.Normal) ||
 				(Color != other.Color) || (TCoords != other.TCoords) ||
-				(Aux != other.Aux));
+				(Aux != other.Aux) || (AuxColor != other.AuxColor));
 	}
 
 	constexpr bool operator<(const S3DVertex &other) const
@@ -100,7 +103,11 @@ struct S3DVertex
 			return true;
 		if (TCoords != other.TCoords)
 			return false;
-		return Aux < other.Aux;
+		if (Aux < other.Aux)
+			return true;
+		if (Aux != other.Aux)
+			return false;
+		return AuxColor < other.AuxColor;
 	}
 
 	//! Get type of the class
@@ -117,7 +124,8 @@ struct S3DVertex
 				Normal.getInterpolated(other.Normal, d),
 				Color.getInterpolated(other.Color, d),
 				TCoords.getInterpolated(other.TCoords, d),
-				d == 0.0f ? other.Aux : Aux);
+				d == 0.0f ? other.Aux : Aux,
+				d == 0.0f ? other.AuxColor : AuxColor);
 	}
 };
 
