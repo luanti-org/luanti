@@ -15,6 +15,7 @@
 #include "util/tracy_wrapper.h"
 #include "client/meshgen/collector.h"
 #include "client/renderingengine.h"
+#include "client/localplayer.h"
 #include <array>
 #include <algorithm>
 #include <cmath>
@@ -102,35 +103,33 @@ u16 getInteriorLight(MapNode n, s32 increment, const NodeDefManager *ndef)
 	return day | (night << 8);
 }
 
-void get_sunlight_color(video::SColorf *sunlight, u32 daynight_ratio)
+void get_skylight_color(video::SColorf *skylight, u32 daynight_ratio, const SkyLight &sky_light)
 {
-	f32 rg = daynight_ratio / 1000.0f - 0.04f;
-	f32 b = (0.98f * daynight_ratio) / 1000.0f + 0.078f;
-	sunlight->r = rg;
-	sunlight->g = rg;
-	sunlight->b = b;
+	skylight->r = sky_light.color_offset.X + sky_light.color_ratio_coef.X * daynight_ratio;
+	skylight->g = sky_light.color_offset.Y + sky_light.color_ratio_coef.Y * daynight_ratio;
+	skylight->b = sky_light.color_offset.Z + sky_light.color_ratio_coef.Z * daynight_ratio;
 }
 
 void final_color_blend(video::SColor *result,
-		u16 light, u32 daynight_ratio)
+		u16 light, u32 daynight_ratio, const SkyLight &sky_light)
 {
-	video::SColorf dayLight;
-	get_sunlight_color(&dayLight, daynight_ratio);
+	video::SColorf day_light;
+	get_skylight_color(&day_light, daynight_ratio, sky_light);
 	final_color_blend(result,
-		encode_light(light, 0), dayLight);
+		encode_light(light, 0), day_light);
 }
 
 void final_color_blend(video::SColor *result,
-		const video::SColor &data, const video::SColorf &dayLight)
+		const video::SColor &data, const video::SColorf &day_light)
 {
-	static const video::SColorf artificialColor(1.04f, 1.04f, 1.04f);
+	static const video::SColorf artificial_color(1.04f, 1.04f, 1.04f);
 
 	video::SColorf c(data);
 	f32 n = 1 - c.a;
 
-	f32 r = c.r * (c.a * dayLight.r + n * artificialColor.r) * 2.0f;
-	f32 g = c.g * (c.a * dayLight.g + n * artificialColor.g) * 2.0f;
-	f32 b = c.b * (c.a * dayLight.b + n * artificialColor.b) * 2.0f;
+	f32 r = c.r * (c.a * day_light.r + n * artificial_color.r) * 2.0f;
+	f32 g = c.g * (c.a * day_light.g + n * artificial_color.g) * 2.0f;
+	f32 b = c.b * (c.a * day_light.b + n * artificial_color.b) * 2.0f;
 
 	// Emphase blue a bit in darker places
 	// Each entry of this array represents a range of 8 blue levels
@@ -595,7 +594,7 @@ MapBlockMesh::~MapBlockMesh()
 }
 
 bool MapBlockMesh::animate(bool faraway, float time, int crack,
-	u32 daynight_ratio)
+	u32 daynight_ratio, const SkyLight &sky_light)
 {
 	if (!m_has_animation) {
 		m_animation_force_timer = 100000;
@@ -739,7 +738,7 @@ video::SColor encode_light(LightPair light, u8 emissive_light)
 	if (night > 255)
 		night = 255;
 
-	// Since we don't know if the day light is sunlight or
+	// Since we don't know if the day light is skylight or
 	// artificial light, assume it is artificial when the night
 	// light bank is also lit.
 	u32 r; // Ratio of sunlight
