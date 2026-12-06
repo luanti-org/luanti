@@ -3,6 +3,8 @@
 // Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
 
 #include "content_cao.h"
+
+#include <irrMath.h>
 #include <IBillboardSceneNode.h>
 #include <ICameraSceneNode.h>
 #include <IMeshManipulator.h>
@@ -110,39 +112,50 @@ void SmoothTranslatorWrapped::translate(f32 dtime)
 		val_diff * moveratio, 360.f);
 }
 
-void SmoothTranslatorWrappedv3f::translate(f32 dtime)
+// TODO the rotation interpolator currently converts back and forth between Euler angles and quaternions.
+// In the future, we might want to use quaternions as the primary internal representation.
+// However, we might need to keep Euler angles around as mods have likely come to expect
+// that get_rotation() returns the particular Euler angle representation they passed in.
+
+static inline core::quaternion quat_from_euler(v3f rot)
 {
-	anim_time_counter = anim_time_counter + dtime;
+	// Also invert to treat right-handed quaternion as left-handed.
+	rot *= -core::DEGTORAD;
+	return core::quaternion::eulerZXY(rot.X, rot.Y, rot.Z);
+}
 
-	v3f val_diff_v3f;
-	val_diff_v3f.X = std::abs(val_target.X - val_old.X);
-	val_diff_v3f.Y = std::abs(val_target.Y - val_old.Y);
-	val_diff_v3f.Z = std::abs(val_target.Z - val_old.Z);
+static inline v3f euler_from_quat(core::quaternion q)
+{
+	// Also invert to convert left-handed Euler angles back to right handed.
+	return -getPitchYawRoll(q.getMatrix());
+}
 
-	if (val_diff_v3f.X > 180.f)
-		val_diff_v3f.X = 360.f - val_diff_v3f.X;
+v3f RotationInterpolator::get() const
+{
+	return euler_from_quat(cur);
+}
 
-	if (val_diff_v3f.Y > 180.f)
-		val_diff_v3f.Y = 360.f - val_diff_v3f.Y;
+void RotationInterpolator::reset(v3f rot)
+{
+	old = cur = target = quat_from_euler(rot);
+}
 
-	if (val_diff_v3f.Z > 180.f)
-		val_diff_v3f.Z = 360.f - val_diff_v3f.Z;
+void RotationInterpolator::update(v3f rot, f32 update_interval)
+{
+	old = cur;
+	target = quat_from_euler(rot);
+	progress = 0;
+	interp_duration = update_interval;
+	if (update_interval == 0)
+		cur = target;
+}
 
-	f32 moveratio = 1.0;
-	if (anim_time > 0.001)
-		moveratio = anim_time_counter / anim_time;
-	f32 move_end = aim_is_end ? 1.0 : 1.5;
-
-	// Move a bit less than should, to avoid oscillation
-	moveratio = std::min(moveratio * 0.8f, move_end);
-	wrappedApproachShortest(val_current.X, val_target.X,
-		val_diff_v3f.X * moveratio, 360.f);
-
-	wrappedApproachShortest(val_current.Y, val_target.Y,
-		val_diff_v3f.Y * moveratio, 360.f);
-
-	wrappedApproachShortest(val_current.Z, val_target.Z,
-		val_diff_v3f.Z * moveratio, 360.f);
+void RotationInterpolator::step(f32 dtime)
+{
+	if (interp_duration == 0)
+		return;
+	progress = std::min(progress + dtime, interp_duration);
+	cur.slerp(old, target, progress / interp_duration);
 }
 
 /*
@@ -329,7 +342,7 @@ void GenericCAO::processInitData(const std::string &data)
 
 	m_rotation = wrapDegrees_0_360_v3f(m_rotation);
 	pos_translator.init(m_position);
-	rot_translator.init(m_rotation);
+	rot_interpolator.reset(m_rotation);
 	updateNodePos();
 }
 
@@ -371,11 +384,39 @@ const v3f GenericCAO::getPosition() const
 
 	// Calculate real position in world based on MatrixNode
 	if (m_matrixnode) {
-		// FIXME work around #16221 which is caused by the camera position and thus
-		// offset not being in sync with the player (parent) CAO position.
-		// A better solution might restrict this update to the local player only
-		// or keep player and camera position in sync.
 		GenericCAO::updateParentChain();
+
+		// Prefer reconstructing the position from the exact position of
+		// the attachment chain's root plus the relative transformations.
+		// The scene node positions are relative to the camera offset, so
+		// reading the absolute position back (and adding the camera
+		// offset again) depends on the camera offset itself. If the
+		// position is exactly on a camera offset boundary, the rounding
+		// error then makes the camera offset flip back and forth every
+		// frame (#17523).
+		ClientActiveObject *root = getParent();
+		while (auto *parent = root->getParent())
+			root = parent;
+		GenericCAO *root_cao = m_env->getGenericCAO(root->getId());
+		scene::ISceneNode *root_node =
+				root_cao ? root_cao->m_matrixnode : nullptr;
+		if (root_node) {
+			v3f pos = root->getPosition();
+			scene::ISceneNode *node = m_matrixnode;
+			while (node && node != root_node && node->getParent()) {
+				scene::ISceneNode *parent = node->getParent();
+				pos += parent->getAbsoluteTransformation()
+						.rotateAndScaleVect(node->getRelativeTransformation()
+						.getTranslation());
+				node = parent;
+			}
+			if (node == root_node)
+				return pos;
+		}
+
+		// Fallback for objects whose scene node chain is broken:
+		// calculate the position from the absolute scene node position.
+		// Note that this may be off around camera offset boundaries.
 		v3s16 camera_offset = m_env->getCameraOffset();
 		return m_matrixnode->getAbsolutePosition() +
 				intToFloat(camera_offset, BS);
@@ -420,18 +461,17 @@ void GenericCAO::setChildrenVisible(bool toset)
 		GenericCAO *obj = m_env->getGenericCAO(cao_id);
 		if (obj) {
 			// Check if the entity is forced to appear in first person.
-			obj->setVisible(obj->m_force_visible ? true : toset);
+			obj->setVisible(obj->m_attachment.flags & AttachmentData::FORCE_VISIBLE ? true : toset);
 		}
 	}
 }
 
-void GenericCAO::setAttachment(object_t parent_id, const std::string &bone,
-		v3f position, v3f rotation, bool force_visible)
+void GenericCAO::setAttachment(const AttachmentData &attachment)
 {
 	// Do checks to avoid circular references
 	// See similar check in `UnitSAO::setAttachment` (but with different types).
 	{
-		auto *obj = m_env->getActiveObject(parent_id);
+		auto *obj = m_env->getActiveObject(attachment.parent_id);
 		if (obj == this) {
 			assert(false);
 			return;
@@ -449,21 +489,17 @@ void GenericCAO::setAttachment(object_t parent_id, const std::string &bone,
 		if (problem) {
 			warningstream << "Network or mod bug: "
 				<< "Attempted to attach object " << m_id << " to parent "
-				<< parent_id << " but former is an (in)direct parent of latter." << std::endl;
+				<< attachment.parent_id << " but former is an (in)direct parent of latter." << std::endl;
 			return;
 		}
 	}
 
-	const auto old_parent = m_attachment_parent_id;
-	m_attachment_parent_id = parent_id;
-	m_attachment_bone = bone;
-	m_attachment_position = position;
-	m_attachment_rotation = rotation;
-	m_force_visible = force_visible;
+	const auto old_parent = m_attachment.parent_id;
+	m_attachment = attachment;
 
-	ClientActiveObject *parent = m_env->getActiveObject(parent_id);
+	ClientActiveObject *parent = m_env->getActiveObject(attachment.parent_id);
 
-	if (parent_id != old_parent) {
+	if (attachment.parent_id != old_parent) {
 		if (auto *o = m_env->getActiveObject(old_parent))
 			o->removeAttachmentChild(m_id);
 		if (parent)
@@ -472,13 +508,13 @@ void GenericCAO::setAttachment(object_t parent_id, const std::string &bone,
 	updateAttachments();
 
 	// Forcibly show attachments if required by set_attach
-	if (m_force_visible) {
+	if (m_attachment.flags & AttachmentData::FORCE_VISIBLE) {
 		m_is_visible = true;
 	} else if (!m_is_local_player) {
 		// Objects attached to the local player should be hidden in first person
 		m_is_visible = !m_attached_to_local ||
 			m_client->getCamera()->getCameraMode() != CAMERA_MODE_FIRST;
-		m_force_visible = false;
+		m_attachment.flags &= ~AttachmentData::FORCE_VISIBLE;
 	} else {
 		// Local players need to have this set,
 		// otherwise first person attachments fail.
@@ -486,14 +522,9 @@ void GenericCAO::setAttachment(object_t parent_id, const std::string &bone,
 	}
 }
 
-void GenericCAO::getAttachment(object_t *parent_id, std::string *bone, v3f *position,
-	v3f *rotation, bool *force_visible) const
+void GenericCAO::getAttachment(AttachmentData &attachment) const
 {
-	*parent_id = m_attachment_parent_id;
-	*bone = m_attachment_bone;
-	*position = m_attachment_position;
-	*rotation = m_attachment_rotation;
-	*force_visible = m_force_visible;
+	attachment = m_attachment;
 }
 
 void GenericCAO::clearChildAttachments()
@@ -521,7 +552,7 @@ void GenericCAO::removeAttachmentChild(object_t child_id)
 
 ClientActiveObject* GenericCAO::getParent() const
 {
-	return m_attachment_parent_id ? m_env->getActiveObject(m_attachment_parent_id) :
+	return m_attachment.parent_id ? m_env->getActiveObject(m_attachment.parent_id) :
 			nullptr;
 }
 
@@ -579,11 +610,17 @@ void GenericCAO::addToScene(ITextureSource *tsrc, scene::ISceneManager *smgr)
 {
 	m_smgr = smgr;
 
-	if (getSceneNode() != NULL) {
+	if (m_matrixnode) {
 		return;
 	}
 
 	m_visuals_expired = false;
+
+	// The matrix node is also required for invisible objects: attachments
+	// are anchored to it, and positions of attached objects are
+	// reconstructed from it (see getPosition()).
+	m_matrixnode = m_smgr->addDummyTransformationSceneNode();
+	m_matrixnode->grab();
 
 	if (!m_prop.is_visible)
 		return;
@@ -616,9 +653,6 @@ void GenericCAO::addToScene(ITextureSource *tsrc, scene::ISceneManager *smgr)
 			m_material_type = video::EMT_INVALID;
 		}
 	};
-
-	m_matrixnode = m_smgr->addDummyTransformationSceneNode();
-	m_matrixnode->grab();
 
 	auto setMaterial = [this](video::SMaterial &mat) {
 		if (m_material_type != video::EMT_INVALID)
@@ -969,24 +1003,33 @@ void GenericCAO::updateNametag()
 	}
 }
 
-void GenericCAO::updateNodePos()
+void GenericCAO::updateNodePos(bool interpolate_rot)
 {
 	if (getParent() != NULL)
 		return;
 
+	// The matrix node is also updated for objects without a visual:
+	// attachments are anchored to it (see updateAttachments()).
+	if (!m_matrixnode)
+		return;
+
 	scene::ISceneNode *node = getSceneNode();
 
-	if (node) {
-		assert(m_matrixnode);
-		v3s16 camera_offset = m_env->getCameraOffset();
-		v3f pos = pos_translator.val_current -
-				intToFloat(camera_offset, BS);
-		getPosRotMatrix().setTranslation(pos);
-		if (node != m_spritenode) { // rotate if not a sprite
-			v3f rot = m_is_local_player ? -m_rotation : -rot_translator.val_current;
-			setPitchYawRoll(getPosRotMatrix(), rot);
-		}
+	v3s16 camera_offset = m_env->getCameraOffset();
+	v3f pos = pos_translator.val_current -
+			intToFloat(camera_offset, BS);
+	getPosRotMatrix().setTranslation(pos);
+	if (node && node != m_spritenode) { // rotate if not a sprite
+		// player rotations are never interpolated
+		v3f rot = (!interpolate_rot || m_is_local_player)
+				? -m_rotation : -rot_interpolator.get();
+		setPitchYawRoll(getPosRotMatrix(), rot);
 	}
+}
+
+void GenericCAO::updateCameraOffset()
+{
+	updateNodePos();
 }
 
 void GenericCAO::step(float dtime, ClientEnvironment *env)
@@ -997,7 +1040,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 		m_position = player->getPosition();
 		pos_translator.val_current = m_position;
 		m_rotation.Y = wrapDegrees_0_360(player->getYaw());
-		rot_translator.val_current = m_rotation;
+		rot_interpolator.reset(m_rotation);
 
 		if (m_is_visible) {
 			m_velocity = v3f(0,0,0);
@@ -1111,7 +1154,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 		pos_translator.val_current = m_position;
 		pos_translator.val_target = m_position;
 	} else {
-		rot_translator.translate(dtime);
+		rot_interpolator.step(dtime);
 		v3f lastpos = pos_translator.val_current;
 
 		if(m_prop.physical)
@@ -1190,8 +1233,11 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 		node->setRotation(local_rot);
 	}
 
+	// HACK the yaw is simply overwritten, so there is no control over the composition;
+	// if we later switch rotations to quaternions, the corresponding Euler angles are not unique.
 	if (!getParent() && m_prop.automatic_face_movement_dir &&
 			(fabs(m_velocity.Z) > 0.001f || fabs(m_velocity.X) > 0.001f)) {
+
 		float target_yaw = atan2(m_velocity.Z, m_velocity.X) * 180 / M_PI
 				+ m_prop.automatic_face_movement_dir_offset;
 		float max_rotation_per_sec =
@@ -1204,9 +1250,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 			// Negative values of max_rotation_per_sec mean disabled.
 			m_rotation.Y = target_yaw;
 		}
-
-		rot_translator.val_current = m_rotation;
-		updateNodePos();
+		updateNodePos(false);
 	}
 }
 
@@ -1480,17 +1524,24 @@ void GenericCAO::updateAttachments()
 		scene::ISceneNode *parent_node = parent->getSceneNode();
 		scene::AnimatedMeshSceneNode *parent_animated_mesh_node =
 				parent->getAnimatedMeshSceneNode();
-		if (parent_animated_mesh_node && !m_attachment_bone.empty()) {
-			parent_node = parent_animated_mesh_node->getJointNode(m_attachment_bone.c_str());
+		if (parent_animated_mesh_node && !m_attachment.bone.empty()) {
+			parent_node = parent_animated_mesh_node->getJointNode(m_attachment.bone.c_str());
+		}
+		if (!parent_node) {
+			// The parent has no scene node of its own, e.g. because it is
+			// not visible: attach to its matrix node instead, so that this
+			// object still follows the parent.
+			if (auto *parent_cao = m_env->getGenericCAO(parent->getId()))
+				parent_node = parent_cao->m_matrixnode;
 		}
 
 		if (m_matrixnode && parent_node) {
 			m_matrixnode->setParent(parent_node);
 			parent_node->updateAbsolutePosition();
-			getPosRotMatrix().setTranslation(m_attachment_position);
-			//setPitchYawRoll(getPosRotMatrix(), m_attachment_rotation);
+			getPosRotMatrix().setTranslation(m_attachment.position);
+			//setPitchYawRoll(getPosRotMatrix(), m_attachment.rotation);
 			// use Irrlicht eulers instead
-			getPosRotMatrix().setRotationDegrees(m_attachment_rotation);
+			getPosRotMatrix().setRotationDegrees(m_attachment.rotation);
 			m_matrixnode->updateAbsolutePosition();
 		}
 	}
@@ -1693,9 +1744,9 @@ void GenericCAO::processMessage(const std::string &data)
 			pos_translator.init(m_position);
 		}
 		if (do_interpolate_rotation)
-			rot_translator.update(m_rotation, false, update_interval);
+			rot_interpolator.update(m_rotation, update_interval);
 		else
-			rot_translator.init(m_rotation);
+			rot_interpolator.reset(m_rotation);
 		updateNodePos();
 	} else if (cmd == AO_CMD_SET_TEXTURE_MOD) {
 		std::string mod = deSerializeString16(is);
@@ -1828,7 +1879,7 @@ void GenericCAO::processMessage(const std::string &data)
 		}
 		// Read new values
 		props.position.vector = readV3F32(is);
-		props.rotation.next = core::quaternion(readV3F32(is) * core::DEGTORAD);
+		props.rotation.next = core::quaternion::eulerXYZ(readV3F32(is) * core::DEGTORAD);
 
 		if (!canRead(is)) {
 			// For PROTOCOL_VERSION < 44
@@ -1848,17 +1899,10 @@ void GenericCAO::processMessage(const std::string &data)
 		}
 		m_bone_override[bone] = props;
 	} else if (cmd == AO_CMD_ATTACH_TO) {
-		u16 parent_id = readS16(is);
-		std::string bone = deSerializeString16(is);
-		v3f position = readV3F32(is);
-		v3f rotation = readV3F32(is);
-		bool force_visible = false;
-		if (canRead(is)) {
-			// >= 5.4.0-dev
-			force_visible = readU8(is);
-		}
+		AttachmentData attachment;
+		attachment.deSerialize(is);
 
-		setAttachment(parent_id, bone, position, rotation, force_visible);
+		setAttachment(attachment);
 	} else if (cmd == AO_CMD_PUNCHED) {
 		u16 result_hp = readU16(is);
 
