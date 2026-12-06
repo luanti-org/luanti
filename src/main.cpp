@@ -53,6 +53,12 @@ extern "C" {
 #endif
 }
 
+// Use SDLmain.a to load, initialize and call SDL_main after on iOS
+#if TARGET_OS_IPHONE
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#endif
+
 #if !defined(__cpp_rtti) || !defined(__cpp_exceptions)
 #error Luanti cannot be built without exceptions or RTTI
 #endif
