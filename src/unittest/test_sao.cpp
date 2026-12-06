@@ -31,7 +31,6 @@ public:
 	void testShutdown(ServerEnvironment *env);
 	void testUpdateStaticData(ServerEnvironment *env);
 	void testDistanceResave(ServerEnvironment *env);
-	void testStaticDataDestinationFull(ServerEnvironment *env);
 	void testInvalidStaticDataUpdate(ServerEnvironment *env);
 
 private:
@@ -58,17 +57,27 @@ core.register_entity(":test:static", table.copy(def))
 def.initial_properties = { static_save = false }
 core.register_entity(":test:non_static", table.copy(def))
 core.register_entity(":test:save_request", {
+	on_deactivate = function(self)
+		self.object:request_save() -- must not duplicate object
+		assert(self.object:is_valid())
+	end,
 	on_activate = function(self)
 		test_object = self.object
 		self.save_calls = 0
 		self.value = "initial data"
-		assert(self.object:save())
+		assert(self.object:request_save())
+		assert(self.object:is_valid())
 	end,
 	get_staticdata = function(self)
 		self.save_calls = self.save_calls + 1
+		if self.request_again then
+			self.request_again = false
+			assert(self.object:request_save())
+		end
 		if self.disable_on_save then
 			self.object:set_properties({static_save = false})
 		end
+		assert(self.object:is_valid())
 		if self.remove_on_save then
 			self.object:remove()
 		end
@@ -124,7 +133,6 @@ void TestSAO::runTests(IGameDef *gamedef)
 	TEST(testStaticToTrue, &env);
 	TEST(testUpdateStaticData, &env);
 	TEST(testDistanceResave, &env);
-	TEST(testStaticDataDestinationFull, &env);
 	TEST(testInvalidStaticDataUpdate, &env);
 	// must be last since it shuts down the environment
 	TEST(testShutdown, &env);
@@ -261,6 +269,7 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	UASSERT(obj->m_static_exists);
 	UASSERTEQ(auto, obj->m_static_block, testblockpos);
 
+	env->step(0.0f);
 	UASSERT(block->m_static_objects.getAllActives().at(obj_id).data.find(
 			"initial data") != std::string::npos);
 	runLua(env, "assert(test_object:get_luaentity().save_calls == 1)");
@@ -269,6 +278,8 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	// MapBlocks in further tests otherwise
 	// FIXME: figure out if this is a bug that needs to be fixed
 	env->step(m_step_interval);
+	UASSERTEQ(size_t, block->m_static_objects.getStoredSize(), 1);
+	UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), 0);
 }
 
 void TestSAO::testStaticToFalse(ServerEnvironment *env)
@@ -422,20 +433,27 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 		local self = test_object:get_luaentity()
 		assert(self.save_calls == 1)
 		self.value = "update 1"
-		assert(test_object:save())
-		assert(self.save_calls == 2)
+		assert(test_object:request_save())
+		assert(test_object:request_save())
+		assert(self.save_calls == 1)
 	)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 2)");
 	UASSERT(old_block->m_static_objects.getAllActives().at(id).data.find(
 			"update 1") != std::string::npos);
 	UASSERT(old_block->getModified() >= MOD_STATE_WRITE_NEEDED);
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 2)");
 
 	obj->setPos(v3f(1120 * BS, 0, 0));
 	const v3s16 new_block_pos = getNodeBlockPos(floatToInt(obj->getBasePosition(), BS));
 	runLua(env, R"(
 		test_object:get_luaentity().value = "update 2"
-		assert(test_object:save())
-		assert(test_object:get_luaentity().save_calls == 3)
+		assert(test_object:request_save())
+		assert(test_object:get_luaentity().save_calls == 2)
 	)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 3)");
 	UASSERT(!obj->isGone());
 	UASSERTEQ(v3s16, obj->m_static_block, new_block_pos);
 	UASSERTEQ(size_t, old_block->m_static_objects.getActiveSize(), 0);
@@ -452,6 +470,18 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 	// still active. Remove it in memory and reload to verify database contents.
 	map.save(MOD_STATE_WRITE_NEEDED);
 	UASSERTEQ(u32, new_block->getModified(), MOD_STATE_CLEAN);
+
+	// A request from serialization must wait for the next step.
+	runLua(env, R"(
+		test_object:get_luaentity().request_again = true
+		assert(test_object:request_save())
+	)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 4)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 5)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 5)");
 
 	obj->markForRemoval();
 	env->step(m_step_interval);
@@ -496,50 +526,9 @@ void TestSAO::testDistanceResave(ServerEnvironment *env)
 	env->step(m_step_interval);
 }
 
-void TestSAO::testStaticDataDestinationFull(ServerEnvironment *env)
-{
-	const v3f pos(3100 * BS, 0, 0);
-	LuaEntitySAO *obj = add_entity(env, pos, "test:save_request");
-	UASSERT(obj);
-	UASSERT(obj->m_static_exists);
-	MapBlock *old_block = env->getMap().getBlockNoCreateNoEx(obj->m_static_block);
-	UASSERT(old_block);
-	old_block->resetModified();
-	u16 id = obj->getId();
-	const StaticObject so = old_block->m_static_objects.getAllActives().at(id);
-
-	const v3f new_pos = pos + v3f(20 * BS, 0, 0);
-	MapBlock *new_block = env->getMap().emergeBlock(getNodeBlockPos(floatToInt(new_pos, BS)));
-	UASSERT(new_block);
-	new_block->resetModified();
-	const size_t limit = g_settings->getU16("max_objects_per_block");
-	for (size_t i = 0; i < limit; ++i)
-			new_block->m_static_objects.pushStored(so);
-
-	obj->setPos(new_pos);
-	UASSERT(!new_block->canSaveStaticObject());
-	runLua(env, "assert(not test_object:save())");
-	UASSERT(obj->m_static_exists);
-	assert_active_in_block(old_block, id);
-	UASSERTEQ(u32, old_block->getModified(), MOD_STATE_CLEAN);
-	UASSERTEQ(u32, new_block->getModified(), MOD_STATE_CLEAN);
-
-	new_block->m_static_objects.clearStored();
-	for (size_t i = 0; i < limit - 1; ++i)
-			new_block->m_static_objects.pushStored(so);
-
-	runLua(env, "assert(test_object:save())");
-	UASSERT(obj->m_static_exists);
-	UASSERTEQ(v3s16, obj->m_static_block, new_block->getPos());
-
-	new_block->m_static_objects.clearStored();
-	obj->markForRemoval();
-	env->step(m_step_interval);
-}
-
 void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 {
-	UASSERT(!env->updateStaticData(nullptr));
+	UASSERT(!env->requestStaticDataSave(nullptr));
 
 	ServerMap &map = env->getServerMap();
 
@@ -552,9 +541,10 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		test_object:set_pos({x = 1160, y = 0, z = 0})
 		test_object:set_properties({static_save = false})
-		assert(test_object:save())
-		assert(test_object:save()) -- already absent
+		assert(test_object:request_save())
+		assert(test_object:request_save()) -- repeated request
 	)");
+	env->step(0.0f);
 	UASSERT(!obj->m_static_exists);
 	UASSERT(!obj->isGone());
 	UASSERTEQ(size_t, previous_block->m_static_objects.size(), 0);
@@ -563,31 +553,40 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		assert(test_object:get_luaentity().save_calls == 1)
 		test_object:set_properties({static_save = true})
-		assert(test_object:save())
+		assert(test_object:request_save())
 		test_object:get_luaentity().disable_on_save = true
-		assert(test_object:save())
-		assert(test_object:get_luaentity().save_calls == 3)
+		assert(test_object:request_save())
+		assert(test_object:get_luaentity().save_calls == 1)
 	)");
+	env->step(0.0f);
+	runLua(env, "assert(test_object:get_luaentity().save_calls == 2)");
 	UASSERT(!obj->m_static_exists);
-	UASSERTEQ(size_t, previous_block->m_static_objects.size(), 0);
+	MapBlock *block = map.getBlockNoCreateNoEx(
+			getNodeBlockPos(floatToInt(obj->getBasePosition(), BS)));
+	if (block)
+		UASSERTEQ(size_t, block->m_static_objects.size(), 0);
 
 	runLua(env, R"(
 		test_object:remove()
-		assert(not test_object:save())
+		assert(not test_object:request_save())
 	)");
 	env->step(m_step_interval);
 
 	obj = add_entity(env, v3f(1160 * BS, 0, 0), "test:save_request");
 	UASSERT(obj);
-	MapBlock *block = env->getMap().getBlockNoCreateNoEx(obj->m_static_block);
-	const std::string data = block->m_static_objects.getAllActives().at(obj->getId()).data;
+	block = env->getMap().getBlockNoCreateNoEx(obj->m_static_block);
+	const u16 id = obj->getId();
+	const std::string data = block->m_static_objects.getAllActives().at(id).data;
 	runLua(env, R"(
 		test_object:get_luaentity().value = "must not be saved"
 		test_object:get_luaentity().remove_on_save = true
-		assert(not test_object:save())
+		assert(test_object:request_save())
 	)");
-	UASSERT(obj->isPendingRemoval());
-	UASSERTEQ(std::string,
-			block->m_static_objects.getAllActives().at(obj->getId()).data, data);
+	env->step(0.0f);
+	obj = dynamic_cast<LuaEntitySAO *>(env->getActiveObject(id));
+	UASSERT(!obj || obj->isPendingRemoval());
+	const auto &active = block->m_static_objects.getAllActives();
+	if (auto it = active.find(id); it != active.end())
+		UASSERTEQ(std::string, it->second.data, data);
 	env->step(m_step_interval);
 }

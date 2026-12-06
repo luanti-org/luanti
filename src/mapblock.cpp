@@ -154,14 +154,9 @@ bool MapBlock::onObjectsActivation()
 	return true;
 }
 
-bool MapBlock::canSaveStaticObject() const
-{
-	return m_static_objects.getStoredSize() < get_max_objects_per_block();
-}
-
 bool MapBlock::saveStaticObject(u16 id, const StaticObject &obj, u32 reason)
 {
-	if (!canSaveStaticObject()) {
+	if (m_static_objects.getStoredSize() >= get_max_objects_per_block()) {
 		warningstream << "MapBlock::saveStaticObject(): Trying to store id = " << id
 				<< " statically but block " << getPos() << " already contains "
 				<< m_static_objects.getStoredSize() << " objects."

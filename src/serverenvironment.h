@@ -172,8 +172,11 @@ public:
 	*/
 	u16 addActiveObject(std::unique_ptr<ServerActiveObject> object);
 
-	// Refresh static data immediately; database writes use the normal save cycle.
-	bool updateStaticData(ServerActiveObject *obj);
+	/*
+		Request staticdata refresh of an object
+		during an environment step
+	*/
+	bool requestStaticDataSave(ServerActiveObject *obj);
 
 	void invalidateActiveObjectObserverCaches();
 
@@ -368,8 +371,7 @@ private:
 	void finishDeactivation(ServerActiveObject *obj);
 
 	void processActiveObjectRemove(ServerActiveObject *obj);
-	// Refresh an active snapshot using the normal delete-and-save path.
-	bool resaveActiveObject(ServerActiveObject *obj, bool check_destination);
+	void resaveActiveObject(ServerActiveObject *obj);
 
 	/*
 		Member variables
@@ -383,6 +385,7 @@ private:
 	Server *m_server = nullptr;
 	// Active Object Manager
 	server::ActiveObjectMgr m_ao_manager;
+	std::set<u16> m_static_save_requests;
 	// on_mapblocks_changed map event receiver
 	OnMapblocksChangedReceiver m_on_mapblocks_changed_receiver;
 	GUIDGenerator m_guid_generator;

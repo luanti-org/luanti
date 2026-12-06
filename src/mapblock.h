@@ -303,7 +303,6 @@ public:
 	}
 
 	bool onObjectsActivation();
-	bool canSaveStaticObject() const;
 	bool saveStaticObject(u16 id, const StaticObject &obj, u32 reason);
 
 	/// @note This method is only for Server, don't call it on client
