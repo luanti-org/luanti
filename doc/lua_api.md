@@ -3917,7 +3917,9 @@ Some types may inherit styles from parent types.
     * borderwidths - Integer. Sets the width(s) of the borders in pixels. If the width is
       negative, the border will extend inside the box, whereas positive extends outside
       the box. A width of zero results in no border; this is default.
-* button, button_exit, image_button, item_image_button
+* button, button_exit, image_button, image_button_exit, item_image_button
+    * Compatibility note: Clients prior to 5.19.0 did use the "image_button"
+      element style for "image_button_exit" elements.
     * alpha - boolean, whether to draw alpha in bgimg. Default true.
     * bgcolor - color, sets button tint.
     * bgcolor_hovered - color when hovered. Defaults to a lighter bgcolor when not provided.
