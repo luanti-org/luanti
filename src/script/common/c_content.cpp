@@ -2476,7 +2476,14 @@ void read_hud_element(lua_State *L, HudElement *elem)
 	lua_pop(L, 1);
 
 	lua_getfield(L, 2, "size");
-	elem->size = lua_istable(L, -1) ? read_v2f(L, -1) : v2f();
+	if (!lua_istable(L, -1)) {
+		elem->size = v2f();
+	} else if (elem->type == HUD_ELEM_TEXT) {
+		// Text HUDs require only x for the size parameter
+		elem->size = v2f(getfloatfield_default(L, -1, "x", 0), 0);
+	} else {
+		elem->size = read_v2f(L, -1);
+	}
 	lua_pop(L, 1);
 
 	elem->name    = getstringfield_default(L, 2, "name", "");
@@ -2642,7 +2649,13 @@ bool read_hud_change(lua_State *L, HudElementStat &stat, HudElement *elem, void 
 			*value = &elem->world_pos;
 			break;
 		case HUD_STAT_SIZE:
-			elem->size = read_v2f(L, 4);
+			if (elem->type == HUD_ELEM_TEXT) {
+				luaL_checktype(L, 4, LUA_TTABLE);
+				// Text HUDs require only x for the size parameter
+				elem->size = v2f(getfloatfield_default(L, 4, "x", 0), 0);
+			} else {
+				elem->size = read_v2f(L, 4);
+			}
 			*value = &elem->size;
 			break;
 		case HUD_STAT_Z_INDEX:
