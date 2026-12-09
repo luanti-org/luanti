@@ -46,34 +46,27 @@ vec4 applyBloom(vec4 color, vec2 uv)
 
 #if ENABLE_TONE_MAPPING
 
-/* Hable's UC2 Tone mapping parameters
-	A = 0.22;
-	B = 0.30;
-	C = 0.10;
-	D = 0.20;
-	E = 0.01;
-	F = 0.30;
-	W = 11.2;
-	equation used:  ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F
-*/
+/* ACES filmic tone mapping curve (Narkowicz fit)
+ * https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
+ * Compresses linear HDR colors towards the shoulder, so highlights that
+ * exceed 1.0 (e.g. after exposure boosting) keep their gradients instead
+ * of being clipped away by the [0, 1] clamp. Per-channel fit, no RRT
+ * highlight desaturation. */
 
 // highp for GLES, see <https://github.com/luanti-org/luanti/pull/14688>
-highp vec3 uncharted2Tonemap(highp vec3 x)
+highp vec3 acesFilmToneMap(highp vec3 x)
 {
-	return ((x * (0.22 * x + 0.03) + 0.002) / (x * (0.22 * x + 0.3) + 0.06)) - 0.03333;
+	const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3(0.), vec3(1.));
 }
 
 vec4 applyToneMapping(vec4 color)
 {
-	color = vec4(pow(color.rgb, vec3(2.2)), color.a);
-	const float gamma = 1.6;
-	const float exposureBias = 5.5;
-	color.rgb = uncharted2Tonemap(exposureBias * color.rgb);
-	// Precalculated white_scale from
-	//vec3 whiteScale = 1.0 / uncharted2Tonemap(vec3(W));
-	vec3 whiteScale = vec3(1.036015346);
-	color.rgb *= whiteScale;
-	return vec4(pow(color.rgb, vec3(1.0 / gamma)), color.a);
+	// The exposure stage targets the average scene luminance at about
+	// 1/9.6 (linear); this pre-scale maps that to display mid-gray.
+	const float preExposure = 1.7;
+	color.rgb = acesFilmToneMap(color.rgb * preExposure);
+	return color;
 }
 #endif
 
@@ -129,8 +122,25 @@ void main(void)
 	color = applyBloom(color, uv);
 #endif
 
+	// Clamp negative values only: pow() would produce NaNs below. With tone
+	// mapping the upper bound must stay open so values above 1.0 (e.g. after
+	// exposure boosting) reach the filmic curve and are compressed instead
+	// of being hard-clipped before it.
+	color.rgb = max(color.rgb, vec3(0.));
 
-	color.rgb = clamp(color.rgb, vec3(0.), vec3(1.));
+#ifdef ENABLE_BLOOM_DEBUG
+	if (uv.x > 0.5 || uv.y > 0.5)
+#endif
+	{
+#if ENABLE_TONE_MAPPING
+		// Tone mapping operates on linear HDR colors, before any clamping
+		// or display encoding.
+		color = applyToneMapping(color);
+#else
+		// Without tone mapping the LDR range is a hard limit.
+		color.rgb = clamp(color.rgb, vec3(0.), vec3(1.));
+#endif
+	}
 
 	// return to sRGB colorspace (approximate)
 	color.rgb = pow(color.rgb, vec3(1.0 / 2.2));
@@ -139,10 +149,6 @@ void main(void)
 	if (uv.x > 0.5 || uv.y > 0.5)
 #endif
 	{
-#if ENABLE_TONE_MAPPING
-		color = applyToneMapping(color);
-#endif
-
 		color.rgb = applySaturation(color.rgb, saturation);
 	}
 
