@@ -338,8 +338,8 @@ bool MapgenFractal::getFractalAtPoint(s16 x, s16 y, s16 z)
 				ny = 2.0f * oy * ox + cy;
 				nz = 4.0f * oz * ox + cz;
 			} else {
-				float a = (2.0f * ox) / hypotf(ox, oy);
-				nx = sqr(ox) - sqr(oy) - sqr(oz) - sqr(ow) + cx;
+				float a = (2.0f * ox) / hypotf(oy, oz);
+				nx = sqr(ox) - sqr(oy) - sqr(oz) + cx;
 				ny = a * (oy * oy - oz * oz) + cy;
 				nz = a * 2.0f * oy * oz + cz;
 			}
