@@ -19,12 +19,12 @@ ActiveObjectMgr::~ActiveObjectMgr()
 	}
 }
 
-void ActiveObjectMgr::clearIf(const std::function<bool(ServerActiveObject *, u16)> &cb)
+void ActiveObjectMgr::clearIf(const std::function<bool(ServerActiveObject *)> &cb)
 {
 	for (auto &it : m_active_objects.iter()) {
 		if (!it.second)
 			continue;
-		if (cb(it.second.get(), it.first)) {
+		if (cb(it.second.get())) {
 			// Remove reference from m_active_objects
 			removeObject(it.first);
 		}
