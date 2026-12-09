@@ -49,6 +49,7 @@ VARYING_ vec3 vNormal;
 // precision must be considered).
 VARYING_ vec3 worldPosition;
 CENTROID_ VARYING_ lowp vec4 varColor;
+CENTROID_ VARYING_ lowp vec3 tileColor;
 CENTROID_ VARYING_ mediump vec2 varTexCoord;
 // Conditional because 'flat' is not available on old GLSL
 #ifdef USE_ARRAY_TEXTURE
@@ -467,7 +468,10 @@ void main(void)
 		base = mix(base, crack, crack.a);
 	}
 
-	vec4 col = vec4(base.rgb * varColor.rgb, 1.0);
+	// The tile color is a diffuse color like the texture color,
+	// so they are multiplied together.
+	vec3 albedo = base.rgb * tileColor;
+	vec4 col = vec4(albedo * varColor.rgb, 1.0);
 
 #ifdef ENABLE_DYNAMIC_SHADOWS
 	// Fragment normal, can differ from vNormal which is derived from vertex normals.
@@ -570,7 +574,7 @@ void main(void)
 #if (defined(ENABLE_NODE_SPECULAR) && !MATERIAL_WATER_REFLECTIONS)
 		// Apply specular to blocks.
 		if (dot(v_LightDirection, vNormal) < 0.0) {
-			float intensity = 2.0 * (1.0 - (base.r * varColor.r));
+			float intensity = 2.0 * (1.0 - (albedo.r * varColor.r));
 			const float specular_exponent = 5.0;
 			const float fresnel_exponent =  4.0;
 
@@ -582,7 +586,7 @@ void main(void)
 
 #if (MATERIAL_TYPE == TILE_MATERIAL_WAVING_PLANTS || MATERIAL_TYPE == TILE_MATERIAL_WAVING_LEAVES) && defined(ENABLE_TRANSLUCENT_FOLIAGE)
 		// Simulate translucent foliage.
-		col.rgb += 4.0 * dayLight * base.rgb * normalize(base.rgb * varColor.rgb * varColor.rgb) * f_adj_shadow_strength * pow(max(-dot(v_LightDirection, viewVec), 0.0), 4.0) * max(1.0 - shadow_uncorrected, 0.0);
+		col.rgb += 4.0 * dayLight * albedo * normalize(albedo * varColor.rgb * varColor.rgb) * f_adj_shadow_strength * pow(max(-dot(v_LightDirection, viewVec), 0.0), 4.0) * max(1.0 - shadow_uncorrected, 0.0);
 #endif
 	}
 #endif
