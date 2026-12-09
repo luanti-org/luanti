@@ -12,7 +12,11 @@
 #include "util/numeric.h"
 #include "client/tile.h"
 #include "voxel.h"
+#include "nodemetadata.h"
 #include <vector>
+#include <array>
+#include <map>
+#include <unordered_map>
 
 namespace video {
 	class IVideoDriver;
@@ -34,6 +38,9 @@ struct MinimapMapblock;
 struct MeshMakeData
 {
 	VoxelManipulator m_vmanip;
+
+	// cached subset of metadata used for rendering
+	std::map<v3s16, RenderCachedMetadataMap> m_render_cache;
 
 	// base pos of meshgen area, in blocks
 	v3s16 m_blockpos = v3s16(-1337,-1337,-1337);
@@ -60,6 +67,7 @@ struct MeshMakeData
 		Copy block data manually (to allow optimizations by the caller)
 	*/
 	void fillBlockDataBegin(const v3s16 &blockpos);
+	void fillMetadataCache(RenderCachedMetadataMap &&cache);
 
 	/*
 		Prepare block data for rendering a single node located at (0,0,0).
