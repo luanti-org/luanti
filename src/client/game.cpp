@@ -1223,7 +1223,8 @@ bool Game::checkConnection()
 
 		errordata->setError(
 			fmtgettext("Access denied. Reason: %s", reason.c_str()),
-			client->reconnectRequested()
+			client->reconnectRequested(),
+			client->accessDeniedCode()
 		);
 		return false;
 	}
