@@ -353,3 +353,25 @@ test_expression([[setref(1){
 		end)
 	end)
 end)
+
+describe("colorize()", function()
+	local ESC = string.char(0x1b)
+	local color_start = ESC .. "(c@#f00)"
+	local color_end = ESC .. "(c@#fff)"
+
+	it("keeps translation escape sequences intact across lines", function()
+		local translated = ESC .. "(t@test)Hello\nworld" .. ESC .. "E"
+		assert.equal(color_start .. translated .. color_end,
+			core.colorize("#f00", translated))
+	end)
+
+	it("colors a multiline message only once", function()
+		assert.equal(color_start .. "Hello\nworld" .. color_end,
+			core.colorize("#f00", "Hello\nworld"))
+	end)
+
+	it("leaves single-line messages unchanged", function()
+		assert.equal(color_start .. "Hello" .. color_end,
+			core.colorize("#f00", "Hello"))
+	end)
+end)
