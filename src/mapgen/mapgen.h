@@ -221,7 +221,35 @@ public:
 	 */
 	void spreadLight(const v3s16 &nmin, const v3s16 &nmax);
 
-	virtual void makeChunk(BlockMakeData *data) {}
+	/**
+	 * Transient per-chunk state produced by makeChunkCore() and consumed by
+	 * makeChunkBorder().
+	 */
+	struct CoreState {
+		s16 stone_surface_max_y = 0;
+		bool near_cavern = false;
+	};
+
+	/**
+	 * Doing Chunk Generation in Parallel requires locking Borders, but
+	 * border generation is a tiny fraction of the generation time per chunk.
+	 * To realize actual multithreaded gains, border generation is split from
+	 * core generation. Core chunk generation first, then border generation
+	 * with locks protecting that phase second.
+	 */
+	virtual bool hasCorePhase() const { return false; }
+	virtual CoreState makeChunkCore(BlockMakeData *data) { return {}; }
+	virtual void makeChunkBorder(BlockMakeData *data, const CoreState &state)
+	{
+		makeChunk(data);
+	}
+	virtual void makeChunk(BlockMakeData *data)
+	{
+		CoreState state;
+		if (hasCorePhase())
+			state = makeChunkCore(data);
+		makeChunkBorder(data, state);
+	}
 	virtual int getGroundLevelAtPoint(v2s16 p) { return 0; }
 
 	// getSpawnLevelAtPoint() is a function within each mapgen that returns a
