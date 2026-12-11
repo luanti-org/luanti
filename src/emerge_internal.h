@@ -75,8 +75,9 @@ private:
 	 * @param data info for mapgen
 	 * @return what to do for this block
 	 */
-	EmergeAction getBlockOrStartGen(v3s16 pos, bool allow_gen,
-		const std::string *from_db,  MapBlock **block, BlockMakeData *data);
+	EmergeAction getBlockOrStartGen(const v3s16 pos, bool allow_gen,
+		const std::string *from_db, MapBlock **block, BlockMakeData *bmdata,
+		bool defer_init = false);
 
 	MapBlock *finishGen(v3s16 pos, BlockMakeData *bmdata,
 		std::map<v3s16, MapBlock *> *modified_blocks);

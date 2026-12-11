@@ -205,12 +205,6 @@ bool ServerMap::initBlockMake(v3s16 blockpos, BlockMakeData *data)
 	const v3s16 bpmin = EmergeManager::getContainingChunk(blockpos, csize);
 	const v3s16 bpmax = bpmin + csize - v3s16(1);
 
-	if (!m_chunks_in_progress.insert(bpmin).second)
-		return false;
-
-	bool enable_mapgen_debug_info = m_emerge->enable_mapgen_debug_info;
-	EMERGE_DBG_OUT("initBlockMake(): " << bpmin << " - " << bpmax);
-
 	const v3s16 full_bpmin = bpmin - EMERGE_EXTRA_BORDER;
 	const v3s16 full_bpmax = bpmax + EMERGE_EXTRA_BORDER;
 
@@ -218,6 +212,9 @@ bool ServerMap::initBlockMake(v3s16 blockpos, BlockMakeData *data)
 	if (blockpos_over_mapgen_limit(full_bpmin) ||
 			blockpos_over_mapgen_limit(full_bpmax))
 		return false;
+
+	bool enable_mapgen_debug_info = m_emerge->enable_mapgen_debug_info;
+	EMERGE_DBG_OUT("initBlockMake(): " << bpmin << " - " << bpmax);
 
 	data->seed = getSeed();
 	data->blockpos_min = bpmin;
@@ -350,8 +347,6 @@ void ServerMap::finishBlockMake(BlockMakeData *data,
 			block->setTimestampNoChangedFlag(now);
 		}
 	}
-
-	m_chunks_in_progress.erase(bpmin);
 }
 
 MapSector *ServerMap::createSector(v2s16 p2d)

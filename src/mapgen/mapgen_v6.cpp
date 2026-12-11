@@ -489,7 +489,7 @@ u32 MapgenV6::get_blockseed(u64 seed, v3s16 p)
 
 //////////////////////// Map generator
 
-void MapgenV6::makeChunk(BlockMakeData *data)
+void MapgenV6::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
@@ -520,15 +520,27 @@ void MapgenV6::makeChunk(BlockMakeData *data)
 	// Make some noise
 	calculateNoise();
 
-	// Maximum height of the stone surface and obstacles.
-	// This is used to guide the cave generation
-	s16 stone_surface_max_y;
-
-	// Generate general ground level to full area
-	stone_surface_max_y = generateGround();
+	// Generate general ground level to central chunk
+	m_stone_surface_max_y = generateGround();
 
 	// Create initial heightmap to limit caves
 	updateHeightmap(node_min, node_max);
+
+	this->vm = nullptr;
+	this->generating = false;
+}
+
+
+void MapgenV6::makeChunkBorder(BlockMakeData *data)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm   = data->vmanip;
+	this->ndef = data->nodedef;
+
+	s16 stone_surface_max_y = m_stone_surface_max_y;
 
 	const s16 max_spread_amount = MAP_BLOCKSIZE;
 	// Limit dirt flow area by 1 because mud is flowed into neighbors
@@ -633,6 +645,13 @@ void MapgenV6::makeChunk(BlockMakeData *data)
 			full_node_min, full_node_max);
 
 	this->generating = false;
+}
+
+
+void MapgenV6::makeChunk(BlockMakeData *data)
+{
+	makeChunkCore(data);
+	makeChunkBorder(data);
 }
 
 

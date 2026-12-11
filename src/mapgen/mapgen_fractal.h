@@ -58,6 +58,9 @@ public:
 
 	virtual MapgenType getType() const { return MAPGEN_FRACTAL; }
 
+	bool hasCorePhase() const override { return true; }
+	void makeChunkCore(BlockMakeData *data) override;
+	void makeChunkBorder(BlockMakeData *data) override;
 	virtual void makeChunk(BlockMakeData *data);
 	int getSpawnLevelAtPoint(v2s16 p);
 	bool getFractalAtPoint(s16 x, s16 y, s16 z);
