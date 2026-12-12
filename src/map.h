@@ -310,6 +310,7 @@ public:
 	MMVManip(Map *map);
 	~MMVManip() override;
 	DISABLE_CLASS_COPY(MMVManip)
+	MMVManip(const VoxelArea &area);
 
 	/*
 		Loads specified area from map and *adds* it to the area already

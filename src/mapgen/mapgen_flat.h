@@ -59,6 +59,9 @@ public:
 
 	virtual MapgenType getType() const { return MAPGEN_FLAT; }
 
+	bool hasCorePhase() const override { return true; }
+	void makeChunkCore(BlockMakeData *data) override;
+	void makeChunkBorder(BlockMakeData *data) override;
 	virtual void makeChunk(BlockMakeData *data);
 	int getSpawnLevelAtPoint(v2s16 p);
 	s16 generateTerrain();

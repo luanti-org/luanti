@@ -6,6 +6,10 @@
 
 #include <unordered_map>
 #include <mutex>
+#include <condition_variable>
+#include <mutex>
+#include <set>
+#include <vector>
 #include "network/networkprotocol.h"
 #include "irr_v3d.h"
 #include "util/metricsbackend.h"
@@ -206,6 +210,62 @@ private:
 	std::mutex m_queue_mutex;
 	std::unordered_map<v3s16, BlockEmergeData> m_blocks_enqueued;
 	std::unordered_map<session_t, u32> m_peer_queue_count;
+
+	std::mutex m_gen_lock_mutex;
+	std::condition_variable m_gen_lock_cv;
+	bool m_gen_stopping = false;
+	std::set<v3s16> m_active_chunks;
+	struct BorderLockRegion {
+		v3s16 minp;
+		v3s16 maxp;
+	};
+	std::vector<BorderLockRegion> m_border_lock_regions;
+
+	bool acquireActiveChunk(v3s16 bpmin);
+	void releaseActiveChunk(v3s16 bpmin);
+	bool acquireBorderLock(v3s16 minp, v3s16 maxp);
+	void releaseBorderLock(v3s16 minp, v3s16 maxp);
+
+	class ActiveChunkGuard {
+	public:
+		ActiveChunkGuard(EmergeManager *emerge, v3s16 bpmin) :
+			m_emerge(emerge), m_bpmin(bpmin)
+		{
+			m_acquired = m_emerge->acquireActiveChunk(m_bpmin);
+		}
+		~ActiveChunkGuard()
+		{
+			if (m_acquired)
+				m_emerge->releaseActiveChunk(m_bpmin);
+		}
+		DISABLE_CLASS_COPY(ActiveChunkGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		v3s16 m_bpmin;
+		bool m_acquired = false;
+	};
+
+	class BorderLockGuard {
+	public:
+		BorderLockGuard(EmergeManager *emerge, v3s16 minp, v3s16 maxp) :
+			m_emerge(emerge), m_minp(minp), m_maxp(maxp)
+		{
+			m_acquired = m_emerge->acquireBorderLock(m_minp, m_maxp);
+		}
+		~BorderLockGuard()
+		{
+			if (m_acquired)
+				m_emerge->releaseBorderLock(m_minp, m_maxp);
+		}
+		DISABLE_CLASS_COPY(BorderLockGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		v3s16 m_minp;
+		v3s16 m_maxp;
+		bool m_acquired = false;
+	};
 
 	u32 m_qlimit_total;
 	u32 m_qlimit_diskonly;

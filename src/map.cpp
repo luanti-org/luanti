@@ -812,6 +812,13 @@ MMVManip::~MMVManip()
 	}
 }
 
+MMVManip::MMVManip(const VoxelArea &area):
+		VoxelManipulator(),
+		m_map(nullptr)
+{
+	addArea(area);
+}
+
 void MMVManip::initialEmerge(v3s16 p_min, v3s16 p_max, bool load_if_inexistent)
 {
 	TimeTaker timer1("initialEmerge", &emerge_time);

@@ -104,6 +104,12 @@ EmergeManager::EmergeManager(Server *server, MetricsBackend *mb)
 
 EmergeManager::~EmergeManager()
 {
+	{
+		std::lock_guard<std::mutex> lock(m_gen_lock_mutex);
+		m_gen_stopping = true;
+	}
+	m_gen_lock_cv.notify_all();
+
 	for (u32 i = 0; i != m_threads.size(); i++) {
 		EmergeThread *thread = m_threads[i];
 
@@ -248,6 +254,11 @@ void EmergeManager::startThreads()
 	if (m_threads_active)
 		return;
 
+	{
+		std::lock_guard<std::mutex> lock(m_gen_lock_mutex);
+		m_gen_stopping = false;
+	}
+
 	for (u32 i = 0; i != m_threads.size(); i++)
 		m_threads[i]->start();
 
@@ -259,6 +270,12 @@ void EmergeManager::stopThreads()
 {
 	if (!m_threads_active)
 		return;
+
+	{
+		std::lock_guard<std::mutex> lock(m_gen_lock_mutex);
+		m_gen_stopping = true;
+	}
+	m_gen_lock_cv.notify_all();
 
 	// Request thread stop in parallel
 	for (u32 i = 0; i != m_threads.size(); i++) {
@@ -462,6 +479,67 @@ void EmergeManager::reportCompletedEmerge(EmergeAction action)
 	m_completed_emerge_counter[(int)action]->increment();
 }
 
+bool EmergeManager::acquireActiveChunk(v3s16 bpmin)
+{
+	std::unique_lock<std::mutex> lock(m_gen_lock_mutex);
+	if (m_gen_stopping)
+		return false;
+	if (m_active_chunks.count(bpmin)) {
+		m_gen_lock_cv.wait(lock, [&]() {
+			return m_gen_stopping || m_active_chunks.count(bpmin) == 0;
+		});
+		return false;
+	}
+	m_active_chunks.insert(bpmin);
+	return true;
+}
+
+void EmergeManager::releaseActiveChunk(v3s16 bpmin)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_gen_lock_mutex);
+		m_active_chunks.erase(bpmin);
+	}
+	m_gen_lock_cv.notify_all();
+}
+
+bool EmergeManager::acquireBorderLock(v3s16 minp, v3s16 maxp)
+{
+	std::unique_lock<std::mutex> lock(m_gen_lock_mutex);
+	auto overlaps = [&]() {
+		for (const auto &r : m_border_lock_regions) {
+			if (minp.X <= r.maxp.X && maxp.X >= r.minp.X &&
+					minp.Y <= r.maxp.Y && maxp.Y >= r.minp.Y &&
+					minp.Z <= r.maxp.Z && maxp.Z >= r.minp.Z)
+				return true;
+		}
+		return false;
+	};
+	m_gen_lock_cv.wait(lock, [&]() {
+		return m_gen_stopping || !overlaps();
+	});
+	if (m_gen_stopping)
+		return false;
+	m_border_lock_regions.push_back({minp, maxp});
+	return true;
+}
+
+void EmergeManager::releaseBorderLock(v3s16 minp, v3s16 maxp)
+{
+	{
+		std::lock_guard<std::mutex> lock(m_gen_lock_mutex);
+		for (size_t i = 0; i < m_border_lock_regions.size(); i++) {
+			if (m_border_lock_regions[i].minp == minp &&
+					m_border_lock_regions[i].maxp == maxp) {
+				m_border_lock_regions[i] = m_border_lock_regions.back();
+				m_border_lock_regions.pop_back();
+				break;
+			}
+		}
+	}
+	m_gen_lock_cv.notify_all();
+}
+
 
 ////
 //// EmergeThread
@@ -545,7 +623,8 @@ bool EmergeThread::popBlockEmerge(v3s16 *pos, BlockEmergeData *bedata)
 
 
 EmergeAction EmergeThread::getBlockOrStartGen(const v3s16 pos, bool allow_gen,
-	 const std::string *from_db, MapBlock **block, BlockMakeData *bmdata)
+	const std::string *from_db, MapBlock **block, BlockMakeData *bmdata,
+	bool defer_init)
 {
 	// create block stream without holding the lock
 	auto [is_ptr, version] = m_map->createBlockIStream(from_db);
@@ -554,9 +633,7 @@ EmergeAction EmergeThread::getBlockOrStartGen(const v3s16 pos, bool allow_gen,
 	Server::EnvAutoLock envlock(m_server);
 	//g_profiler->avg("EmergeThread: lock wait time [us]", tt.stop());
 
-	auto block_ok = [] (MapBlock *b) {
-		return b && b->isGenerated();
-	};
+	auto block_ok = [] (MapBlock *b) { return b && b->isGenerated(); };
 
 	// 1). Attempt to fetch block from memory
 	*block = m_map->getBlockNoCreateNoEx(pos);
@@ -573,6 +650,7 @@ EmergeAction EmergeThread::getBlockOrStartGen(const v3s16 pos, bool allow_gen,
 			// 2). We should attempt loading it
 			return EMERGE_FROM_DISK;
 		}
+
 		// 2). Second invocation, we have the data
 		if (!from_db->empty()) {
 			*block = m_map->loadBlock(*is_ptr.get(), pos, version);
@@ -582,8 +660,12 @@ EmergeAction EmergeThread::getBlockOrStartGen(const v3s16 pos, bool allow_gen,
 	}
 
 	// 3). Attempt to start generation
-	if (allow_gen && m_map->initBlockMake(pos, bmdata))
-		return EMERGE_GENERATED;
+	if (allow_gen) {
+		if (defer_init)
+			return EMERGE_GENERATED;
+		if (m_map->initBlockMake(pos, bmdata))
+			return EMERGE_GENERATED;
+	}
 
 	// All attempts failed; cancel this block emerge
 	return EMERGE_CANCELLED;
@@ -713,55 +795,217 @@ void *EmergeThread::run()
 		bool allow_gen = bedata.flags & BLOCK_EMERGE_ALLOW_GEN;
 		EMERGE_DBG_OUT("pos=" << pos << " allow_gen=" << allow_gen);
 
-		action = getBlockOrStartGen(pos, allow_gen, nullptr, &block, &bmdata);
+		action = getBlockOrStartGen(pos, allow_gen, nullptr, &block, &bmdata, true);
 
 		/* Try to load it */
 		if (action == EMERGE_FROM_DISK) {
-			auto &m_db = *m_emerge->m_db;
 			{
-				ScopeProfiler sp(g_profiler, "EmergeThread: load block - async (sum)");
-				MutexAutoLock dblock(m_db.mutex);
+				ScopeProfiler sp(g_profiler,
+					"EmergeThread: load from db", SPT_AVG);
 				// Note: this can throw an exception, but there isn't really
 				// a good, safe way to handle it.
-				m_db.loadBlock(pos, databuf);
+				auto &m_db = *m_emerge->m_db;
+				{
+					ScopeProfiler sp(g_profiler, "EmergeThread: load block - async (sum)");
+					MutexAutoLock dblock(m_db.mutex);
+					// Note: this can throw an exception, but there isn't really
+					// a good, safe way to handle it.
+					m_db.loadBlock(pos, databuf);
+				}
 			}
 			// actually load it, then decide again
-			action = getBlockOrStartGen(pos, allow_gen, &databuf, &block, &bmdata);
+			action = getBlockOrStartGen(pos, allow_gen, &databuf, &block, &bmdata, true);
 			databuf.clear();
 		}
 
 		/* Generate it */
 		if (action == EMERGE_GENERATED) {
-			bool error = false;
-			m_trans_liquid = &bmdata.transforming_liquid;
+			const v3s16 csize = m_emerge->mgparams->chunksize;
+			const v3s16 bpmin = EmergeManager::getContainingChunk(pos, csize);
+			const v3s16 bpmax = bpmin + csize - v3s16(1);
+			const v3s16 full_bpmin = bpmin - v3s16(1);
+			const v3s16 full_bpmax = bpmax + v3s16(1);
 
-			{
-				ScopeProfiler sp(g_profiler,
-					"EmergeThread: Mapgen::makeChunk", SPT_AVG);
+			if (m_map->blockpos_over_mapgen_limit(full_bpmin) ||
+					m_map->blockpos_over_mapgen_limit(full_bpmax)) {
+				action = EMERGE_CANCELLED;
+			} else {
+				action = EMERGE_CANCELLED;
+				while (!stopRequested()) {
+					EmergeManager::ActiveChunkGuard active_guard(m_emerge, bpmin);
+					if (!active_guard.acquired()) {
+						if (stopRequested())
+							break;
+						action = getBlockOrStartGen(pos, false, nullptr, &block, &bmdata);
+						if (action == EMERGE_FROM_DISK) {
+							auto &m_db = *m_emerge->m_db;
+							{
+								ScopeProfiler sp(g_profiler, "EmergeThread: load block - async (sum)");
+								MutexAutoLock dblock(m_db.mutex);
+								m_db.loadBlock(pos, databuf);
+							}
+							action = getBlockOrStartGen(pos, false, &databuf, &block, &bmdata);
+							databuf.clear();
+						}
+						if (action == EMERGE_FROM_MEMORY || action == EMERGE_FROM_DISK)
+							break;
+						action = EMERGE_CANCELLED;
+						continue;
+					}
 
-				m_mapgen->makeChunk(&bmdata);
-			}
+					// Phase 1: lock-free core terrain, biomes, ores, and noise caves
+					std::unique_ptr<MMVManip> phase1_vm;
+					if (m_mapgen->hasCorePhase()) {
+						const v3s16 full_node_min = full_bpmin * MAP_BLOCKSIZE;
+						const v3s16 full_node_max = (full_bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
+						const v3s16 node_min = bpmin * MAP_BLOCKSIZE;
+						const v3s16 node_max = (bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
 
-			{
-				ScopeProfiler sp(g_profiler,
-					"EmergeThread: Lua on_generated", SPT_AVG);
+						phase1_vm = std::make_unique<MMVManip>(
+							VoxelArea(full_node_min, full_node_max));
+						std::fill_n(phase1_vm->m_data,
+							phase1_vm->m_area.getVolume(), MapNode(CONTENT_IGNORE));
+						std::fill_n(phase1_vm->m_flags,
+							phase1_vm->m_area.getVolume(), VOXELFLAG_NO_DATA);
 
-				try {
-					m_script->on_generated(&bmdata, m_mapgen->blockseed);
-				} catch (const LuaError &e) {
-					m_server->setAsyncFatalError(e);
-					error = true;
+						const s16 clear_y_min = std::max<s16>(full_node_min.Y, node_min.Y - 1);
+						const s16 clear_y_max = std::min<s16>(full_node_max.Y, node_max.Y + 1);
+						for (s16 z = node_min.Z; z <= node_max.Z; z++)
+						for (s16 y = clear_y_min; y <= clear_y_max; y++) {
+							u32 idx = phase1_vm->m_area.index(node_min.X, y, z);
+							std::fill_n(&phase1_vm->m_flags[idx],
+								node_max.X - node_min.X + 1, 0);
+						}
+
+						BlockMakeData phase1_data;
+						phase1_data.vmanip = phase1_vm.get();
+						phase1_data.seed = m_emerge->mgparams->seed;
+						phase1_data.blockpos_min = bpmin;
+						phase1_data.blockpos_max = bpmax;
+						phase1_data.nodedef = m_server->ndef();
+
+						{
+							ScopeProfiler sp(g_profiler,
+								"EmergeThread: Mapgen::makeChunkCore", SPT_AVG);
+							m_mapgen->makeChunkCore(&phase1_data);
+						}
+						phase1_data.vmanip = nullptr;
+					}
+
+					// Acquire 3x3x3 border lock before snapshotting ServerMap
+					EmergeManager::BorderLockGuard border_guard(
+						m_emerge, full_bpmin, full_bpmax);
+					if (!border_guard.acquired()) {
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+						break;
+					}
+
+					const std::string empty_db;
+					action = getBlockOrStartGen(pos, true, &empty_db, &block, &bmdata, false);
+					if (action != EMERGE_GENERATED) {
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+						break;
+					}
+
+					struct BoundaryBackup {
+						u32 dst_idx;
+						MapNode written;
+						u8 orig_flags;
+					};
+					std::vector<BoundaryBackup> boundary_backup;
+
+					if (phase1_vm) {
+						const v3s16 node_min = bpmin * MAP_BLOCKSIZE;
+						const v3s16 node_max = (bpmax + v3s16(1)) * MAP_BLOCKSIZE - v3s16(1);
+						MMVManip *dst = bmdata.vmanip;
+						for (s16 z = node_min.Z; z <= node_max.Z; z++)
+						for (s16 y = node_min.Y; y <= node_max.Y; y++) {
+							u32 dst_i = dst->m_area.index(node_min.X, y, z);
+							u32 src_i = phase1_vm->m_area.index(node_min.X, y, z);
+							for (s16 x = node_min.X; x <= node_max.X; x++, dst_i++, src_i++) {
+								if (dst->m_data[dst_i].getContent() == CONTENT_IGNORE) {
+									dst->m_data[dst_i] = phase1_vm->m_data[src_i];
+									dst->m_flags[dst_i] &= ~VOXELFLAG_NO_DATA;
+								}
+							}
+						}
+
+						auto copy_boundary_y = [&](s16 by) {
+							if (by < dst->m_area.MinEdge.Y || by > dst->m_area.MaxEdge.Y)
+								return;
+							for (s16 z = node_min.Z; z <= node_max.Z; z++) {
+								u32 dst_i = dst->m_area.index(node_min.X, by, z);
+								u32 src_i = phase1_vm->m_area.index(node_min.X, by, z);
+								for (s16 x = node_min.X; x <= node_max.X; x++, dst_i++, src_i++) {
+									if (dst->m_data[dst_i].getContent() == CONTENT_IGNORE &&
+											phase1_vm->m_data[src_i].getContent() != CONTENT_IGNORE) {
+										boundary_backup.push_back({
+											dst_i,
+											phase1_vm->m_data[src_i],
+											dst->m_flags[dst_i]
+										});
+										dst->m_data[dst_i] = phase1_vm->m_data[src_i];
+										dst->m_flags[dst_i] &= ~VOXELFLAG_NO_DATA;
+									}
+								}
+							}
+						};
+						boundary_backup.reserve(2 * (node_max.Z - node_min.Z + 1) *
+							(node_max.X - node_min.X + 1));
+						copy_boundary_y(node_min.Y - 1);
+						copy_boundary_y(node_max.Y + 1);
+
+						phase1_vm.reset();
+					}
+
+					// Phase 2: border-locked caves, dungeons, decorations, lighting, Lua
+					bool error = false;
+					m_trans_liquid = &bmdata.transforming_liquid;
+
+					{
+						ScopeProfiler sp(g_profiler,
+							"EmergeThread: Mapgen::makeChunkBorder", SPT_AVG);
+						m_mapgen->makeChunkBorder(&bmdata);
+					}
+
+					{
+						ScopeProfiler sp(g_profiler,
+							"EmergeThread: Lua on_generated", SPT_AVG);
+
+						try {
+							m_script->on_generated(&bmdata, m_mapgen->blockseed);
+						} catch (const LuaError &e) {
+							m_server->setAsyncFatalError(e);
+							error = true;
+						}
+					}
+
+					if (!error) {
+						MMVManip *dst = bmdata.vmanip;
+						for (const auto &b : boundary_backup) {
+							const MapNode &cur = dst->m_data[b.dst_idx];
+							if (cur.getContent() == b.written.getContent() &&
+									cur.param2 == b.written.param2) {
+								dst->m_data[b.dst_idx] = MapNode(CONTENT_IGNORE);
+								dst->m_flags[b.dst_idx] = b.orig_flags;
+							}
+						}
+						block = finishGen(pos, &bmdata, &modified_blocks);
+					} else {
+						Server::EnvAutoLock envlock(m_server);
+						m_map->cancelBlockMake(&bmdata);
+						m_mapgen->gennotify.clearEvents();
+						m_mapgen->vm = nullptr;
+					}
+					if (!block || error)
+						action = EMERGE_ERRORED;
+
+					m_trans_liquid = nullptr;
+					break;
 				}
 			}
-
-			if (!error)
-				block = finishGen(pos, &bmdata, &modified_blocks);
-			else
-				m_map->cancelBlockMake(&bmdata);
-			if (!block || error)
-				action = EMERGE_ERRORED;
-
-			m_trans_liquid = nullptr;
 		}
 
 		runCompletionCallbacks(pos, action, bedata.callbacks);

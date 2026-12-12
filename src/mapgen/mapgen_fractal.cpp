@@ -200,13 +200,11 @@ int MapgenFractal::getSpawnLevelAtPoint(v2s16 p)
 }
 
 
-void MapgenFractal::makeChunk(BlockMakeData *data)
+void MapgenFractal::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
 	assert(data->nodedef);
-
-	//TimeTaker t("makeChunk");
 
 	this->generating = true;
 	this->vm = data->vmanip;
@@ -222,7 +220,7 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 	blockseed = getBlockSeed2(full_node_min, seed);
 
 	// Generate fractal and optional terrain
-	s16 stone_surface_max_y = generateTerrain();
+	m_stone_surface_max_y = generateTerrain();
 
 	// Create heightmap
 	updateHeightmap(node_min, node_max);
@@ -233,19 +231,35 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 		generateBiomes();
 	}
 
-	// Generate tunnels and randomwalk caves
-	if (flags & MG_CAVES) {
-		generateCavesNoiseIntersection(stone_surface_max_y);
-		generateCavesRandomWalk(stone_surface_max_y, large_cave_depth);
-	}
+	// Generate tunnels
+	if (flags & MG_CAVES)
+		generateCavesNoiseIntersection(m_stone_surface_max_y);
 
 	// Generate the registered ores
 	if (flags & MG_ORES)
 		m_emerge->oremgr->placeAllOres(this, blockseed, node_min, node_max);
 
+	this->vm = nullptr;
+	this->generating = false;
+}
+
+
+void MapgenFractal::makeChunkBorder(BlockMakeData *data)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm = data->vmanip;
+	this->ndef = data->nodedef;
+
+	// Generate randomwalk caves
+	if (flags & MG_CAVES)
+		generateCavesRandomWalk(m_stone_surface_max_y, large_cave_depth);
+
 	// Generate dungeons
 	if (flags & MG_DUNGEONS)
-		generateDungeons(stone_surface_max_y);
+		generateDungeons(m_stone_surface_max_y);
 
 	// Generate the registered decorations
 	if (flags & MG_DECORATIONS)
@@ -265,8 +279,13 @@ void MapgenFractal::makeChunk(BlockMakeData *data)
 			full_node_min, full_node_max);
 
 	this->generating = false;
+}
 
-	//printf("makeChunk: %lums\n", t.stop());
+
+void MapgenFractal::makeChunk(BlockMakeData *data)
+{
+	makeChunkCore(data);
+	makeChunkBorder(data);
 }
 
 
