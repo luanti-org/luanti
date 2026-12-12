@@ -176,7 +176,7 @@ public:
 		Request staticdata refresh of an object
 		during an environment step
 	*/
-	bool requestStaticDataSave(ServerActiveObject *obj);
+	void requestStaticDataSave(ServerActiveObject *obj);
 
 	void invalidateActiveObjectObserverCaches();
 

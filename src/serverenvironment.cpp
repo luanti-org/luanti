@@ -1802,14 +1802,12 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 	m_ao_manager.clearIf(cb_deactivate);
 }
 
-bool ServerEnvironment::requestStaticDataSave(ServerActiveObject *obj)
+void ServerEnvironment::requestStaticDataSave(ServerActiveObject *obj)
 {
 	if (!obj || obj->isGone() || obj->getType() != ACTIVEOBJECT_TYPE_LUAENTITY || m_shutting_down)
-		return false;
+		return;
 
 	m_static_save_requests.insert(obj->getId());
-
-	return true;
 }
 
 void ServerEnvironment::resaveActiveObject(ServerActiveObject *obj)

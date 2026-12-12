@@ -65,14 +65,14 @@ core.register_entity(":test:save_request", {
 		test_object = self.object
 		self.save_calls = 0
 		self.value = "initial data"
-		assert(self.object:request_save())
+		self.object:request_save()
 		assert(self.object:is_valid())
 	end,
 	get_staticdata = function(self)
 		self.save_calls = self.save_calls + 1
 		if self.request_again then
 			self.request_again = false
-			assert(self.object:request_save())
+			self.object:request_save()
 		end
 		if self.disable_on_save then
 			self.object:set_properties({static_save = false})
@@ -433,8 +433,8 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 		local self = test_object:get_luaentity()
 		assert(self.save_calls == 1)
 		self.value = "update 1"
-		assert(test_object:request_save())
-		assert(test_object:request_save())
+		test_object:request_save()
+		test_object:request_save()
 		assert(self.save_calls == 1)
 	)");
 	env->step(0.0f);
@@ -449,7 +449,7 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 	const v3s16 new_block_pos = getNodeBlockPos(floatToInt(obj->getBasePosition(), BS));
 	runLua(env, R"(
 		test_object:get_luaentity().value = "update 2"
-		assert(test_object:request_save())
+		test_object:request_save()
 		assert(test_object:get_luaentity().save_calls == 2)
 	)");
 	env->step(0.0f);
@@ -474,7 +474,7 @@ void TestSAO::testUpdateStaticData(ServerEnvironment *env)
 	// A request from serialization must wait for the next step.
 	runLua(env, R"(
 		test_object:get_luaentity().request_again = true
-		assert(test_object:request_save())
+		test_object:request_save()
 	)");
 	env->step(0.0f);
 	runLua(env, "assert(test_object:get_luaentity().save_calls == 4)");
@@ -528,8 +528,6 @@ void TestSAO::testDistanceResave(ServerEnvironment *env)
 
 void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 {
-	UASSERT(!env->requestStaticDataSave(nullptr));
-
 	ServerMap &map = env->getServerMap();
 
 	LuaEntitySAO *obj = add_entity(env, v3f(1140 * BS, 0, 0), "test:save_request");
@@ -541,8 +539,8 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		test_object:set_pos({x = 1160, y = 0, z = 0})
 		test_object:set_properties({static_save = false})
-		assert(test_object:request_save())
-		assert(test_object:request_save()) -- repeated request
+		test_object:request_save()
+		test_object:request_save() -- repeated request
 	)");
 	env->step(0.0f);
 	UASSERT(!obj->m_static_exists);
@@ -553,9 +551,9 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		assert(test_object:get_luaentity().save_calls == 1)
 		test_object:set_properties({static_save = true})
-		assert(test_object:request_save())
+		test_object:request_save()
 		test_object:get_luaentity().disable_on_save = true
-		assert(test_object:request_save())
+		test_object:request_save()
 		assert(test_object:get_luaentity().save_calls == 1)
 	)");
 	env->step(0.0f);
@@ -568,7 +566,7 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 
 	runLua(env, R"(
 		test_object:remove()
-		assert(not test_object:request_save())
+		test_object:request_save()
 	)");
 	env->step(m_step_interval);
 
@@ -580,7 +578,7 @@ void TestSAO::testInvalidStaticDataUpdate(ServerEnvironment *env)
 	runLua(env, R"(
 		test_object:get_luaentity().value = "must not be saved"
 		test_object:get_luaentity().remove_on_save = true
-		assert(test_object:request_save())
+		test_object:request_save()
 	)");
 	env->step(0.0f);
 	obj = dynamic_cast<LuaEntitySAO *>(env->getActiveObject(id));

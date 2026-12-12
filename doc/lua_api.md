@@ -9653,12 +9653,6 @@ You **must not** mix names and track numbers to refer to the same animation.
       should not be lost in case of a server crash. At the same time, too
       frequent saving might have a negative impact on the server's performance.
     * If `static_save == false`, removes the previous saved data instead.
-    * Returns `true` in case if the request was sent successfully. The function
-      might return `false` in the following cases:
-        * The object is invalid
-        * The object was removed
-        * The object is not a Lua entity
-        * The server is shutting down
 * `get_entity_name()`:
     * **Deprecated**: Will be removed in a future version,
       use `:get_luaentity().name` instead.

@@ -1484,8 +1484,8 @@ int ObjectRef::l_request_save(lua_State *L)
 {
 	GET_ENV_PTR_NO_MAP_LOCK;
 	auto *obj = getluaobject(checkObject<ObjectRef>(L, 1));
-	lua_pushboolean(L, env->requestStaticDataSave(obj));
-	return 1;
+	env->requestStaticDataSave(obj);
+	return 0;
 }
 
 /* Player-only */
