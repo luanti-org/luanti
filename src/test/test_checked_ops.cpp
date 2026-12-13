@@ -88,13 +88,13 @@ static void testExpected(T a, T b, bool expected_overflow, T expected_result) {
 }
 
 template<typename T>
-static const constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result)
+static constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result)
 		= testExpected<T, checked::add, checked::add_overflows>;
 template<typename T>
-static const constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result)
+static constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result)
 		= testExpected<T, checked::sub, checked::sub_overflows>;
 template<typename T>
-static const constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result)
+static constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result)
 		= testExpected<T, checked::mul, checked::mul_overflows>;
 
 
