@@ -42,11 +42,6 @@ private:
 
 	static int l_get_override_pos(lua_State *L);
 
-	static int l_get_last_pos(lua_State *L);
-	static int l_get_last_velocity(lua_State *L);
-	static int l_get_last_look_vertical(lua_State *L);
-	static int l_get_last_look_horizontal(lua_State *L);
-
 	// get_control(self)
 	static int l_get_control(lua_State *L);
 

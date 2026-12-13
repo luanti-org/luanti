@@ -195,38 +195,6 @@ int LuaLocalPlayer::l_get_physics_override(lua_State *L)
 	return 1;
 }
 
-int LuaLocalPlayer::l_get_last_pos(lua_State *L)
-{
-	LocalPlayer *player = getobject(L, 1);
-
-	push_v3f(L, player->last_position / BS);
-	return 1;
-}
-
-int LuaLocalPlayer::l_get_last_velocity(lua_State *L)
-{
-	LocalPlayer *player = getobject(L, 1);
-
-	push_v3f(L, player->last_speed);
-	return 1;
-}
-
-int LuaLocalPlayer::l_get_last_look_vertical(lua_State *L)
-{
-	LocalPlayer *player = getobject(L, 1);
-
-	lua_pushnumber(L, -1.0 * player->last_pitch * core::DEGTORAD);
-	return 1;
-}
-
-int LuaLocalPlayer::l_get_last_look_horizontal(lua_State *L)
-{
-	LocalPlayer *player = getobject(L, 1);
-
-	lua_pushnumber(L, (player->last_yaw + 90.) * core::DEGTORAD);
-	return 1;
-}
-
 // get_control(self)
 int LuaLocalPlayer::l_get_control(lua_State *L)
 {
@@ -475,11 +443,6 @@ const luaL_Reg LuaLocalPlayer::methods[] = {
 		luamethod(LuaLocalPlayer, is_climbing),
 		luamethod(LuaLocalPlayer, swimming_vertical),
 		luamethod(LuaLocalPlayer, get_physics_override),
-		// TODO: figure our if these are useful in any way
-		luamethod(LuaLocalPlayer, get_last_pos),
-		luamethod(LuaLocalPlayer, get_last_velocity),
-		luamethod(LuaLocalPlayer, get_last_look_horizontal),
-		luamethod(LuaLocalPlayer, get_last_look_vertical),
 		//
 		luamethod(LuaLocalPlayer, get_control),
 		luamethod(LuaLocalPlayer, get_breath),
