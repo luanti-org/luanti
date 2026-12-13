@@ -43,8 +43,12 @@ public:
 	u32 getRemainingBytes() const { return m_datasize - m_read_offset; }
 	inline bool hasRemainingBytes() const { return getRemainingBytes() != 0; }
 
+	/// Gets `length` or fewer bytes, depending on the available data.
+	/// `position` is absolute.
+	std::string_view getBytesNoCopy(u32 position, u32 length = UINT32_MAX) const;
 	//! Does not advance the data read offset!
-	std::string_view getRemainingNoCopy() const;
+	std::string_view getRemainingNoCopy() const
+	{ return getBytesNoCopy(m_read_offset); }
 
 	// Perform length check and skip ahead by `count` bytes.
 	inline void skip(u32 count) {
