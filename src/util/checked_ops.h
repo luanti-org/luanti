@@ -1,3 +1,7 @@
+// Luanti
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Copyright (C) 2026 cplir-c
+
 #include <type_traits>
 #include <cstdint>
 #include <limits>

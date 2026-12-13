@@ -1,3 +1,7 @@
+// Luanti
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Copyright (C) 2026 cplir-c
+
 #include <cstdint>
 #include <functional>
 #include <type_traits>
@@ -57,15 +61,11 @@ static std::optional<PrintInt<T>> make_optional(bool did_overflow, T value) {
 	}
 }
 
-template<typename T, bool operation(T, T, T*), bool overflows(T, T), typename M = char*>
-static void testExpected(T, T, bool, T, const M* = nullptr);
+template<typename T, bool operation(T, T, T*), bool overflows(T, T)>
+static void testExpected(T, T, bool, T);
 
-template<typename T, bool operation(T, T, T*), bool overflows(T, T), typename M>
-static void testExpected(T a, T b, bool expected_overflow, T expected_result, const M *message) {
-	if (message != nullptr) {
-		UNSCOPED_INFO( *message );
-	}
-
+template<typename T, bool operation(T, T, T*), bool overflows(T, T)>
+static void testExpected(T a, T b, bool expected_overflow, T expected_result) {
 	const char *const op_name = op_str<T, operation>;
 
 	UNSCOPED_INFO( "arguments: " << PrintInt(a) << " " \
@@ -87,15 +87,15 @@ static void testExpected(T a, T b, bool expected_overflow, T expected_result, co
 	}
 }
 
-template<typename T, typename M = char*>
-static constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result, const M *message)
-		= testExpected<T, checked::add, checked::add_overflows, M>;
-template<typename T, typename M = char*>
-static constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result, const M *message)
-		= testExpected<T, checked::sub, checked::sub_overflows, M>;
-template<typename T, typename M = char*>
-static constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result, const M *message)
-		= testExpected<T, checked::mul, checked::mul_overflows, M>;
+template<typename T>
+static const constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result)
+		= testExpected<T, checked::add, checked::add_overflows>;
+template<typename T>
+static const constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result)
+		= testExpected<T, checked::sub, checked::sub_overflows>;
+template<typename T>
+static const constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result)
+		= testExpected<T, checked::mul, checked::mul_overflows>;
 
 
 // stringify an optional
