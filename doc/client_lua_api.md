@@ -734,10 +734,6 @@ Methods:
 
 * `get_override_pos()`
     * returns override position
-* `get_last_pos()`
-    * returns last player position before the current client step
-* `get_last_velocity()`
-    * returns last player speed
 * `get_breath()`
     * returns the player's breath
 * `get_movement_acceleration()`
@@ -779,10 +775,6 @@ Methods:
         }
         ```
 
-* `get_last_look_horizontal()`:
-    * returns last look horizontal angle
-* `get_last_look_vertical()`:
-    * returns last look vertical angle
 * `get_control()`:
     * returns pressed player controls
 

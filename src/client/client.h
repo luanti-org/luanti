@@ -521,6 +521,7 @@ private:
 	std::string m_address_name;
 	ELoginRegister m_allow_login_or_register = ELoginRegister::Any;
 	Camera *m_camera = nullptr;
+	std::string m_last_movement_data;
 	std::unique_ptr<Minimap> m_minimap;
 
 	// Server serialization version
