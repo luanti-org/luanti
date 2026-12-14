@@ -148,6 +148,10 @@ private:
 	//! checks for two following semicolons, returns false if they are not there
 	bool checkForTwoFollowingSemicolons();
 
+	/// Returns `true` if `datasize` matches `chunksize * VertexCount`.
+	bool checkDataSizeByVertices(const SXMesh &mesh, const core::stringc &objectName,
+			u32 datasize, u16 chunksize) const;
+
 	//! reads a x file style string
 	bool getNextTokenAsString(core::stringc &out);
 
@@ -207,17 +211,15 @@ private:
 	/// Mapping from joint ID to index in joint keys
 	std::vector<std::optional<u16>> JointKeysIdx;
 
-	c8 *Buffer;
+	std::vector<c8> Buffer;
 	const c8 *P;
-	c8 *End;
+	const c8 *End;
 	// counter for number arrays in binary format
 	u32 BinaryNumCount;
 	u32 Line;
 	io::path FilePath;
 
 	bool ErrorState;
-
-	SkinnedMesh::SJoint *CurFrame;
 
 	core::array<SXMesh *> Meshes;
 

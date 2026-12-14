@@ -31,13 +31,11 @@ namespace scene
 
 //! Constructor
 CXMeshFileLoader::CXMeshFileLoader(scene::ISceneManager *smgr) :
-		Buffer(nullptr),
 		P(nullptr),
 		End(nullptr),
 		BinaryNumCount(0),
 		Line(0),
 		ErrorState(false),
-		CurFrame(nullptr),
 		MajorVersion(0),
 		MinorVersion(0),
 		BinaryFormat(false),
@@ -86,14 +84,12 @@ IAnimatedMesh *CXMeshFileLoader::createMesh(io::IReadFile *file)
 	BinaryFormat = 0;
 	BinaryNumCount = 0;
 	FloatSize = 0;
-	P = 0;
-	End = 0;
-	CurFrame = 0;
+	P = nullptr;
+	End = nullptr;
 	ErrorState = false;
 	JointKeysIdx.clear();
 
-	delete[] Buffer;
-	Buffer = 0;
+	Buffer.clear();
 
 	for (u32 i = 0; i < Meshes.size(); ++i)
 		delete Meshes[i];
@@ -239,11 +235,16 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 				os::Printer::log("X loader: Weight id out of range", ELL_WARNING);
 				continue;
 			}
+			assert(id < verticesLinkBuffer.size());
 
-			u16 buf_id = verticesLinkBuffer[id] + bufferOffset;
+			u64 buf_id = verticesLinkBuffer[id] + bufferOffset;
+			if (buf_id >= AnimatedMesh.getMeshBufferCount()) {
+				os::Printer::log("X loader: Buffer ID out of range", ELL_WARNING);
+				continue;
+			}
 			u32 vert_id = verticesLinkIndex[id];
 			auto *joint = AnimatedMesh.getJoints()[weight.joint_id];
-			AnimatedMesh.addWeight(joint, buf_id, vert_id, weight.strength);
+			AnimatedMesh.addWeight(joint, (u16)buf_id, vert_id, weight.strength);
 		}
 	}
 
@@ -254,25 +255,24 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 bool CXMeshFileLoader::readFileIntoMemory(io::IReadFile *file)
 {
 	const long size = file->getSize();
-	if (size < 12) {
+	if (size < 16) { // length of first line
 		os::Printer::log("X File is too small.", ELL_WARNING);
 		return false;
 	}
 
-	Buffer = new c8[size + 1];
-	Buffer[size] = 0x0; // null-terminate
+	Buffer.resize(size + 1); // null-terminate
 
 	//! read all into memory
-	if (file->read(Buffer, size) != static_cast<size_t>(size)) {
+	if (file->read(Buffer.data(), size) != static_cast<size_t>(size)) {
 		os::Printer::log("Could not read from x file.", ELL_WARNING);
 		return false;
 	}
 
 	Line = 1;
-	End = Buffer + size;
+	End = Buffer.data() + size;
 
 	//! check header "xof "
-	if (strncmp(Buffer, "xof ", 4) != 0) {
+	if (strncmp(Buffer.data(), "xof ", 4) != 0) {
 		os::Printer::log("Not an x file, wrong header.", ELL_WARNING);
 		return false;
 	}
@@ -667,41 +667,52 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 			//                  1/2;0;5;0 == 1st uv coord
 			// and              1/2;0;5;1 == 2nd uv coord
 			// type==2 is 3xf32, type==1 is 2xf32
-			u32 j;
-			const u32 dcnt = readInt();
-			u16 size = 0;
+
+			// https://learn.microsoft.com/en-us/windows/win32/direct3d9/decldata
+			const u32 dcnt = readInt(); // 'nElements'
+
+			u16 size = 0; ///< Chunk size in `data`, in bytes
+
+			// Offsets in the chunk. -1 = N/A
 			s16 normalpos = -1;
 			s16 uvpos = -1;
 			s16 uv2pos = -1;
 			s16 tangentpos = -1;
 			s16 binormalpos = -1;
-			s16 normaltype = -1;
-			s16 uvtype = -1;
-			s16 uv2type = -1;
-			s16 tangenttype = -1;
-			s16 binormaltype = -1;
+			// Data type found at each offset. -1 = N/A
+			enum D3DDECLTYPE {
+				D3DDECLTYPE_none = -1,
+				D3DDECLTYPE_FLOAT2 = 1,
+				D3DDECLTYPE_FLOAT3 = 2,
+			};
+			s16
+				normaltype   = D3DDECLTYPE_none,
+				uvtype       = D3DDECLTYPE_none,
+				uv2type      = D3DDECLTYPE_none,
+				tangenttype  = D3DDECLTYPE_none,
+				binormaltype = D3DDECLTYPE_none;
 
 			(void)tangentpos;   // disable unused variable warnings
 			(void)binormalpos;  // disable unused variable warnings
 			(void)tangenttype;  // disable unused variable warnings
 			(void)binormaltype; // disable unused variable warnings
 
-			for (j = 0; j < dcnt; ++j) {
+			for (u32 j = 0; j < dcnt; ++j) {
 				const u32 type = readInt();
 				// const u32 tesselator = readInt();
-				readInt();
-				const u32 semantics = readInt();
-				const u32 index = readInt();
-				switch (semantics) {
+				readInt(); // D3DDECLMETHOD 'Method'
+				const u32 usage = readInt(); // D3DDECLUSAGE 'Usage'
+				const u32 usageindex = readInt(); // 'UsageIndex'
+				switch (usage) {
 				case 3:
 					normalpos = size;
 					normaltype = type;
 					break;
-				case 5:
-					if (index == 0) {
+				case 5: // D3DDECLUSAGE_TEXCOORD
+					if (usageindex == 0) {
 						uvpos = size;
 						uvtype = type;
-					} else if (index == 1) {
+					} else if (usageindex == 1) {
 						uv2pos = size;
 						uv2type = type;
 					}
@@ -721,10 +732,10 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 				case 0:
 					size += 4;
 					break;
-				case 1:
+				case D3DDECLTYPE_FLOAT2:
 					size += 8;
 					break;
-				case 2:
+				case D3DDECLTYPE_FLOAT3:
 					size += 12;
 					break;
 				case 3:
@@ -766,8 +777,8 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 				}
 			}
 			const u32 datasize = readInt();
-			u32 *data = new u32[datasize];
-			for (j = 0; j < datasize; ++j)
+			std::vector<u32> data(datasize);
+			for (u32 j = 0; j < datasize; ++j)
 				data[j] = readInt();
 
 			if (!checkForOneFollowingSemicolons()) {
@@ -777,43 +788,48 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 			if (!checkForClosingBrace()) {
 				os::Printer::log("No closing brace in DeclData.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
-				delete[] data;
 				SET_ERR_AND_RETURN();
 			}
-			u8 *dataptr = (u8 *)data;
-			if ((uv2pos != -1) && (uv2type == 1))
+			if (!checkDataSizeByVertices(mesh, objectName, datasize, size))
+				SET_ERR_AND_RETURN();
+
+			const u8 *dataptr = (const u8 *)data.data();
+			if ((uv2pos != -1) && (uv2type == D3DDECLTYPE_FLOAT2))
 				mesh.TCoords2.reallocate(mesh.Vertices.size());
-			for (j = 0; j < mesh.Vertices.size(); ++j) {
-				if ((normalpos != -1) && (normaltype == 2))
+			for (u32 j = 0; j < mesh.Vertices.size(); ++j) {
+				if ((normalpos != -1) && (normaltype == D3DDECLTYPE_FLOAT3))
 					mesh.Vertices[j].Normal.set(*((core::vector3df *)(dataptr + normalpos)));
-				if ((uvpos != -1) && (uvtype == 1))
+				if ((uvpos != -1) && (uvtype == D3DDECLTYPE_FLOAT2))
 					mesh.Vertices[j].TCoords.set(*((core::vector2df *)(dataptr + uvpos)));
-				if ((uv2pos != -1) && (uv2type == 1))
+				if ((uv2pos != -1) && (uv2type == D3DDECLTYPE_FLOAT2))
 					mesh.TCoords2.push_back(*((core::vector2df *)(dataptr + uv2pos)));
 				dataptr += size;
 			}
-			delete[] data;
 		} else if (objectName == "FVFData") {
 			if (!readHeadOfDataObject()) {
 				os::Printer::log("No starting brace in FVFData found.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
 				SET_ERR_AND_RETURN();
 			}
-			const u32 dataformat = readInt();
-			const u32 datasize = readInt();
-			u32 *data = new u32[datasize];
+			const u32 dataformat = readInt(); // 'dwFVF'
+			const u32 datasize = readInt(); // 'nDWords'
+			std::vector<u32> data(datasize);
 			for (u32 j = 0; j < datasize; ++j)
 				data[j] = readInt();
+
 			if (dataformat & 0x102) { // 2nd uv set
 				mesh.TCoords2.reallocate(mesh.Vertices.size());
-				u8 *dataptr = (u8 *)data;
 				const u32 size = ((dataformat >> 8) & 0xf) * sizeof(core::vector2df);
+
+				if (!checkDataSizeByVertices(mesh, objectName, datasize, size))
+					SET_ERR_AND_RETURN();
+
+				const u8 *dataptr = (const u8 *)data.data();
 				for (u32 j = 0; j < mesh.Vertices.size(); ++j) {
 					mesh.TCoords2.push_back(*((core::vector2df *)(dataptr)));
 					dataptr += size;
 				}
 			}
-			delete[] data;
 			if (!checkForOneFollowingSemicolons()) {
 				os::Printer::log("No finishing semicolon in FVFData found.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
@@ -1559,6 +1575,23 @@ bool CXMeshFileLoader::checkForTwoFollowingSemicolons()
 		}
 	}
 
+	return true;
+}
+
+bool CXMeshFileLoader::checkDataSizeByVertices(const SXMesh &mesh,
+		const core::stringc &objectName, u32 datasize, u16 chunksize) const
+{
+	if (chunksize == 0 || datasize / chunksize != mesh.Vertices.size()) {
+		char buf[200];
+		snprintf_irr(buf, sizeof(buf),
+			"Line %d: %s data length mismatch."
+			" Expected=%u, Got=%u",
+			Line, objectName.c_str(),
+			chunksize * mesh.Vertices.size(), datasize
+		);
+		os::Printer::log(buf, ELL_WARNING);
+		return false;
+	}
 	return true;
 }
 
