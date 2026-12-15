@@ -8,37 +8,25 @@
 #include "irrArray.h"
 #include "irrString.h"
 #include "S3DVertex.h"
+#include "SMaterial.h"
 #include "SkinnedMesh.h"
-#include "os.h"
 
-#include <algorithm>
-#include <cstring>
+#include <array>
+#include <string>
 
-namespace io
-{
-class IReadFile;
-} // end namespace io
 namespace scene
 {
+class ISceneManager;
 
-//! Meshloader capable of loading .x meshes.
-//! See https://paulbourke.net/dataformats/directx/ for a specification.
-class CXMeshFileLoader : public IMeshLoader
+
+class CXMeshReader
 {
 public:
-	//! Constructor
-	CXMeshFileLoader(scene::ISceneManager *smgr);
+	~CXMeshReader();
 
-	//! returns true if the file maybe is able to be loaded by this class
-	//! based on the file extension (e.g. ".cob")
-	bool isALoadableFileExtension(const io::path &filename) const override;
+	IAnimatedMesh *createMesh(io::IReadFile *file);
 
-	//! creates/loads an animated mesh from the file.
-	//! \return Pointer to the created mesh. Returns 0 if loading failed.
-	//! If you no longer need the mesh, you should call IAnimatedMesh::drop().
-	//! See IReferenceCounted::drop() for more information.
-	IAnimatedMesh *createMesh(io::IReadFile *file) override;
-
+private:
 	struct SXMesh
 	{
 		SXMesh() :
@@ -83,7 +71,6 @@ public:
 		bool HasVertexColors;
 	};
 
-private:
 	bool load(io::IReadFile *file);
 
 	bool readFileIntoMemory(io::IReadFile *file);
@@ -212,21 +199,41 @@ private:
 	std::vector<std::optional<u16>> JointKeysIdx;
 
 	std::vector<c8> Buffer;
-	const c8 *P;
-	const c8 *End;
+	const c8 *P = nullptr;
+	const c8 *End = nullptr;
 	// counter for number arrays in binary format
-	u32 BinaryNumCount;
-	u32 Line;
-	io::path FilePath;
+	u32 BinaryNumCount = 0;
+	u32 Line = 0;
 
-	bool ErrorState;
+	bool ErrorState = false;
 
 	core::array<SXMesh *> Meshes;
 
-	u32 MajorVersion;
-	u32 MinorVersion;
-	bool BinaryFormat;
-	c8 FloatSize;
+	u32 MajorVersion = 0;
+	u32 MinorVersion = 0;
+	bool BinaryFormat = false;
+	c8 FloatSize = 0;
+};
+
+
+//! Meshloader capable of loading .x meshes.
+//! See https://learn.microsoft.com/en-us/windows/win32/direct3d9/dx9-graphics-reference-x-file-format
+//! ... and also https://paulbourke.net/dataformats/directx/
+class CXMeshFileLoader : public IMeshLoader
+{
+public:
+	//! Constructor
+	CXMeshFileLoader(scene::ISceneManager *smgr);
+
+	//! returns true if the file maybe is able to be loaded by this class
+	//! based on the file extension (e.g. ".cob")
+	bool isALoadableFileExtension(const io::path &filename) const override;
+
+	//! creates/loads an animated mesh from the file.
+	//! \return Pointer to the created mesh. Returns 0 if loading failed.
+	//! If you no longer need the mesh, you should call IAnimatedMesh::drop().
+	//! See IReferenceCounted::drop() for more information.
+	IAnimatedMesh *createMesh(io::IReadFile *file) override;
 };
 
 } // end namespace scene
