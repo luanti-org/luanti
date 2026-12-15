@@ -47,6 +47,10 @@ IAnimatedMesh *CXMeshFileLoader::createMesh(io::IReadFile *file)
 }
 
 
+// Known types for irr_ptr<>
+CXMeshReader::SXMesh::SXMesh() {}
+CXMeshReader::SXMesh::~SXMesh() {}
+
 
 //! creates/loads an animated mesh from the file.
 //! \return Pointer to the created mesh. Returns 0 if loading failed.
@@ -76,24 +80,6 @@ IAnimatedMesh *CXMeshReader::createMesh(io::IReadFile *file)
 	tmpString += "ms";
 	os::Printer::log(tmpString.c_str());
 #endif
-	// Clean up
-
-	MajorVersion = 0;
-	MinorVersion = 0;
-	BinaryFormat = 0;
-	BinaryNumCount = 0;
-	FloatSize = 0;
-	P = nullptr;
-	End = nullptr;
-	ErrorState = false;
-	JointKeysIdx.clear();
-
-	Buffer.clear();
-
-	for (u32 i = 0; i < Meshes.size(); ++i)
-		delete Meshes[i];
-	Meshes.clear();
-
 	return res;
 }
 
@@ -105,9 +91,7 @@ bool CXMeshReader::load(io::IReadFile *file)
 	if (!parseFile())
 		return false;
 
-	for (u32 n = 0; n < Meshes.size(); ++n) {
-		SXMesh *mesh = Meshes[n];
-
+	for (auto &mesh : Meshes) {
 		// default material if nothing loaded
 		if (!mesh->Materials.size()) {
 			mesh->Materials.push_back(video::SMaterial());
@@ -115,11 +99,12 @@ bool CXMeshReader::load(io::IReadFile *file)
 
 		u32 i;
 
-		mesh->Buffers.reallocate(mesh->Materials.size());
+		mesh->Buffers.reserve(mesh->Materials.size());
 		const u32 bufferOffset = AnimatedMesh.getMeshBufferCount();
 		for (i = 0; i < mesh->Materials.size(); ++i) {
-			mesh->Buffers.push_back(AnimatedMesh.addMeshBuffer());
-			mesh->Buffers.getLast()->Material = mesh->Materials[i];
+			auto &ref = mesh->Buffers.emplace_back();
+			ref.grab(AnimatedMesh.addMeshBuffer()); // new buffer shared with `AnimatedMesh`.
+			ref->Material = mesh->Materials[i];
 
 			if (!mesh->HasSkinning) {
 				// Set up rigid animation
@@ -197,7 +182,7 @@ bool CXMeshReader::load(io::IReadFile *file)
 				// if a vertex is missing for some reason, just skip it
 				if (verticesLinkBuffer[i] == -1)
 					continue;
-				scene::SSkinMeshBuffer *buffer = mesh->Buffers[verticesLinkBuffer[i]];
+				scene::SSkinMeshBuffer *buffer = mesh->Buffers[verticesLinkBuffer[i]].get();
 
 				if (mesh->TCoords2.size()) {
 					verticesLinkIndex[i] = buffer->Vertices_2TCoords->getCount();
@@ -220,7 +205,7 @@ bool CXMeshReader::load(io::IReadFile *file)
 			delete[] vCountArray;
 			// create indices per buffer
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
-				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]];
+				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]].get();
 				for (u32 id = i * 3 + 0; id != i * 3 + 3; ++id) {
 					buffer->Indices->Data.push_back(verticesLinkIndex[mesh->Indices[id]]);
 				}
@@ -344,8 +329,7 @@ bool CXMeshReader::parseDataObject()
 		return parseDataObjectFrame(0);
 	} else if (objectName == "Mesh") {
 		// some meshes have no frames at all
-		SXMesh *mesh = new SXMesh;
-		Meshes.push_back(mesh);
+		auto &mesh = Meshes.emplace_back(new SXMesh());
 		return parseDataObjectMesh(*mesh);
 	} else if (objectName == "AnimationSet") {
 		return parseDataObjectAnimationSet();
@@ -467,16 +451,8 @@ bool CXMeshReader::parseDataObjectFrame(SkinnedMesh::SJoint *Parent)
 				return false;
 			joint->transform = matrix;
 		} else if (objectName == "Mesh") {
-			/*
-			frame.Meshes.push_back(SXMesh());
-			if (!parseDataObjectMesh(frame.Meshes.getLast()))
-				return false;
-			*/
-			SXMesh *mesh = new SXMesh;
-
+			auto &mesh = Meshes.emplace_back(new SXMesh());
 			mesh->AttachedJointID = JointID;
-
-			Meshes.push_back(mesh);
 
 			if (!parseDataObjectMesh(*mesh))
 				return false;
