@@ -7,11 +7,13 @@
 #include "IMeshLoader.h"
 #include "irrArray.h"
 #include "irrString.h"
+#include "irr_ptr.h"
 #include "S3DVertex.h"
 #include "SMaterial.h"
 #include "SkinnedMesh.h"
 
 #include <array>
+#include <memory> // std::unique_ptr
 #include <string>
 
 namespace scene
@@ -22,15 +24,14 @@ class ISceneManager;
 class CXMeshReader
 {
 public:
-	~CXMeshReader();
-
 	IAnimatedMesh *createMesh(io::IReadFile *file);
 
 private:
 	struct SXMesh
 	{
-		SXMesh() :
-				MaxSkinWeightsPerVertex(0), MaxSkinWeightsPerFace(0), BoneCount(0), AttachedJointID(-1), HasSkinning(false), HasVertexColors(false) {}
+		SXMesh();
+		~SXMesh();
+
 		// this mesh contains triangulated texture data.
 		// because in an .x file, faces can be made of more than 3
 		// vertices, the indices data structure is triangulated during the
@@ -41,13 +42,13 @@ private:
 
 		core::stringc Name;
 
-		u32 MaxSkinWeightsPerVertex;
-		u32 MaxSkinWeightsPerFace;
-		u32 BoneCount;
+		u32 MaxSkinWeightsPerVertex = 0;
+		u32 MaxSkinWeightsPerFace = 0;
+		u32 BoneCount = 0;
 
 		core::array<u16> IndexCountPerFace; // default 3, but could be more
 
-		core::array<scene::SSkinMeshBuffer *> Buffers;
+		std::vector<irr_ptr<scene::SSkinMeshBuffer>> Buffers;
 
 		core::array<video::S3DVertex> Vertices;
 		core::array<core::vector2df> TCoords2;
@@ -65,10 +66,10 @@ private:
 		};
 		std::vector<Weight> Weights;
 
-		s32 AttachedJointID;
+		s32 AttachedJointID = -1;
 
-		bool HasSkinning;
-		bool HasVertexColors;
+		bool HasSkinning = false;
+		bool HasVertexColors = false;
 	};
 
 	bool load(io::IReadFile *file);
@@ -207,7 +208,7 @@ private:
 
 	bool ErrorState = false;
 
-	core::array<SXMesh *> Meshes;
+	std::vector<std::unique_ptr<SXMesh>> Meshes;
 
 	u32 MajorVersion = 0;
 	u32 MinorVersion = 0;
