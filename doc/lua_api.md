@@ -187,6 +187,9 @@ The game directory can contain the following files:
                  an internal ID used to track versions.
     * `textdomain`: Textdomain used to translate description. Defaults to game id.
       See [Translating content meta](#translating-content-meta).
+    * `version`: A human-readable version string written by the author, different from the `release` ID.
+    * `license`: An SPDX license identifier (see <https://spdx.org/licenses/>).
+    * `website`: A website URL, starting with `http://` or `https://`.
     * `aliases = <comma-separated gameid aliases>`
       e.g. `aliases = foo, bar` (where "foo" and "bar" are the legacy names)
       This allows automatic loading of worlds using a gameid from this list.
@@ -274,6 +277,9 @@ The file is a key-value store of modpack details.
              internal ID used to track versions.
 * `textdomain`: Textdomain used to translate title and description. Defaults to modpack name.
   See [Translating content meta](#translating-content-meta).
+* `version`: A human-readable version string written by the author, different from the `release` ID.
+* `license`: An SPDX license identifier (see <https://spdx.org/licenses/>).
+* `website`: A website URL, starting with `http://` or `https://`.
 
 Mod directory structure
 -----------------------
@@ -322,6 +328,11 @@ A `Settings` file that provides meta information about the mod.
              internal ID used to track versions.
 * `textdomain`: Textdomain used to translate title and description. Defaults to modname.
   See [Translating content meta](#translating-content-meta).
+* `version`: A human-readable version string written by the author, different from the `release` ID.
+* `license`: An SPDX license identifier (see <https://spdx.org/licenses/>).
+* `website`: A website URL, starting with `http://` or `https://`.
+
+The engine only reads these fields and exposes them through `core.get_content_info()`, with no validation or UI display.
 
 ### `screenshot.{png,jpg,jpeg}`
 
