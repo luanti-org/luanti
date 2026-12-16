@@ -238,8 +238,6 @@ neighbor_invalid:
 neighbor_found:
 
 			abms_run++;
-			// Call all the trigger variations
-			aabm.abm->trigger(m_env, p, n);
 			aabm.abm->trigger(m_env, p, n,
 				active_object_count, active_object_count_wider);
 

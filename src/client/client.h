@@ -562,7 +562,6 @@ private:
 	StaticLighting m_committed_static_light;
 
 	// Auth data
-	std::string m_playername;
 	std::string m_password;
 	// If set, this will be sent (and cleared) upon a TOCLIENT_ACCEPT_SUDO_MODE
 	std::string m_new_password;
