@@ -1868,7 +1868,8 @@ void Game::toggleUpdateCamera()
 void Game::increaseViewRange()
 {
 	s16 range = g_settings->getS16("viewing_range");
-	s16 range_new = range + 10;
+	const s16 range_step = isKeyDown(KeyType::SNEAK) ? 100 : 10;
+	s16 range_new = range + range_step;
 	s16 server_limit = sky->getFogDistance();
 
 	if (range_new >= 4000) {
@@ -1890,7 +1891,8 @@ void Game::increaseViewRange()
 void Game::decreaseViewRange()
 {
 	s16 range = g_settings->getS16("viewing_range");
-	s16 range_new = range - 10;
+	const s16 range_step = isKeyDown(KeyType::SNEAK) ? 100 : 10;
+	s16 range_new = range - range_step;
 	s16 server_limit = sky->getFogDistance();
 
 	if (range_new <= 20) {
