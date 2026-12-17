@@ -65,8 +65,17 @@ struct S3DVertex
 	//! Texture coordinates
 	core::vector2df TCoords;
 
-	//! Auxiliary value (free to use)
-	u16 Aux;
+	//! Auxiliary value, packed for the mapblock meshes as
+	//! `[layer:16][light:8][ao:8]`:
+	//! - bits 0-15: the texture array layer index (c.f. USE_ARRAY_TEXTURE);
+	//! - bits 16-23: the vertex light, the halved average of the light
+	//!   banks (c.f. encode_light());
+	//! - bits 24-31: the ambient occlusion factor of the vertex light
+	//!   (255 = none).
+	//! The upper two bytes are fed to the shaders as the
+	//! `inVertexAuxLight` vertex attribute; the light is its `.x`
+	//! component and the occlusion factor its `.y`.
+	u32 Aux;
 
 	constexpr bool operator==(const S3DVertex &other) const
 	{

@@ -734,6 +734,7 @@ void ShaderSource::generateShader(ShaderInfo &shaderinfo)
 			vertex_header += "ATTRIBUTE_(8) mediump vec4 inVertexWeights;\n";
 			vertex_header += "ATTRIBUTE_(9) mediump uvec4 inVertexJointIDs;\n";
 		}
+		vertex_header += "ATTRIBUTE_(10) lowp vec2 inVertexAuxLight;\n";
 		// GLSL 1.5 is a weird version that doesn't have `layout(location=...)`
 		// but `varying` is already deprecated and replaced by `in`/`out`.
 		if (use_glsl3 || use_glsl15) {
@@ -774,6 +775,8 @@ void ShaderSource::generateShader(ShaderInfo &shaderinfo)
 			#define inVertexNormal gl_Normal
 			#define inVertexTangent gl_MultiTexCoord1
 			#define inVertexBinormal gl_MultiTexCoord2
+
+			attribute lowp vec2 inVertexAuxLight;
 
 			#define VARYING_ varying
 			#define CENTROID_ centroid

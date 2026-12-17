@@ -21,6 +21,8 @@
 #include "COpenGLMaterialRenderer.h"
 #include "COpenGLSLMaterialRenderer.h"
 
+#include "EVertexAttributes.h"
+
 #include "COpenGLCoreTexture.h"
 #include "COpenGLCoreRenderTarget.h"
 
@@ -647,6 +649,14 @@ void COpenGLDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCoun
 			glVertexPointer(3, GL_FLOAT, sizeof(S3DVertex), 0);
 		}
 
+		GL.EnableVertexAttribArray(EVA_AUX_LIGHT);
+		if (vertices)
+			GL.VertexAttribPointer(EVA_AUX_LIGHT, 2, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(S3DVertex),
+					static_cast<const u8 *>(vertices) + 38 /* offsetof(S3DVertex, Aux) + 2 */);
+		else
+			GL.VertexAttribPointer(EVA_AUX_LIGHT, 2, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(S3DVertex),
+					buffer_offset(38 /* offsetof(S3DVertex, Aux) + 2 */));
+
 		if (Feature.MaxTextureUnits > 0 && CacheHandler->getTextureCache()[1]) {
 			CacheHandler->setClientActiveTexture(GL_TEXTURE0 + 1);
 			glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -708,6 +718,9 @@ void COpenGLDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCoun
 	}
 
 	renderArray(indexList, primitiveCount, pType, iType);
+
+	if (vType == EVT_STANDARD)
+		GL.DisableVertexAttribArray(EVA_AUX_LIGHT);
 
 	if (Feature.MaxTextureUnits > 0) {
 		if (vType == EVT_TANGENTS) {
