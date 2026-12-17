@@ -39,7 +39,7 @@ A key-value config file with the following keys:
   Defaults to the texture pack name.
   See [Translating content meta](lua_api.md#translating-content-meta).
 * `version`: A human-readable version string written by the author.
-* `license`: An SPDX license identifier (see <https://spdx.org/licenses/>).
+* `license`: A comma-separated list of SPDX license identifiers, matching ContentDB (see <https://spdx.org/licenses/>).
 * `website`: A website URL, starting with `http://` or `https://`.
 
 ### `description.txt`

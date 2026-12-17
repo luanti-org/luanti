@@ -347,7 +347,7 @@ Package - content which is downloadable from the content db, may or may not be i
           depends          = {"mod", "names"}, -- mods only
           optional_depends = {"mod", "names"}, -- mods only
           version          = "Human readable version", -- "" if unset
-          license          = "SPDX license identifier", -- "" if unset
+          license          = "SPDX license identifiers", -- "" if unset
           website          = "https://example.com", -- "" if unset
       }
       ```
