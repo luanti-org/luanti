@@ -47,13 +47,13 @@ void NetworkPacket::clear()
 	m_peer_id = 0;
 }
 
-std::string_view NetworkPacket::getRemainingNoCopy() const
+std::string_view NetworkPacket::getBytesNoCopy(u32 position, u32 length) const
 {
-	size_t len = getRemainingBytes();
-	if (len == 0)
+	if (position >= m_datasize)
 		return std::string_view();
 
-	return std::string_view(reinterpret_cast<const char*>(&m_data[m_read_offset]), len);
+	size_t len = std::min(m_datasize - position, length);
+	return std::string_view(reinterpret_cast<const char*>(&m_data[position]), len);
 }
 
 void NetworkPacket::putRawString(const char* src, u32 len)

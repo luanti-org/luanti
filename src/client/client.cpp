@@ -1083,9 +1083,15 @@ void Client::Send(NetworkPacket* pkt)
 	m_con->Send(PEER_ID_SERVER, scf.channel, pkt, scf.reliable);
 }
 
-// Will fill up 12 + 12 + 4 + 4 + 4 + 1 + 1 + 1 + 4 + 4 bytes
-void writePlayerPos(LocalPlayer *myplayer, ClientMap *clientMap, NetworkPacket *pkt, bool camera_inverted)
+static constexpr int PLAYER_POS_SEND_REPEATS = 5;
+
+/// Returns `true` if the data has changed since the last call
+static bool writePlayerPos(std::string *movement_data,
+	LocalPlayer *myplayer, ClientMap *clientMap,
+	bool camera_inverted)
 {
+	assert(movement_data);
+
 	v3s32 position   = v3s32::from(myplayer->getPosition() * 100);
 	v3s32 speed      = v3s32::from(myplayer->getSpeed() * 100);
 	s32 pitch        = myplayer->getPitch() * 100;
@@ -1111,10 +1117,19 @@ void writePlayerPos(LocalPlayer *myplayer, ClientMap *clientMap, NetworkPacket *
 		[12+12+4+4+4+1+1+1] f32 movement_speed
 		[12+12+4+4+4+1+1+1+4] f32 movement_direction
 	*/
-	*pkt << position << speed << pitch << yaw << keyPressed;
-	*pkt << fov << wanted_range;
-	*pkt << camera_inverted;
-	*pkt << movement_speed << movement_dir;
+	NetworkPacket pkt;
+
+	pkt << position << speed << pitch << yaw << keyPressed;
+	pkt << fov << wanted_range;
+	pkt << camera_inverted;
+	pkt << movement_speed << movement_dir;
+
+	std::string_view new_pkt = pkt.getBytesNoCopy(0);
+	bool changed = (new_pkt != *movement_data);
+
+	*movement_data = new_pkt; // 2nd purpose: return the new data
+
+	return changed;
 }
 
 void Client::interact(InteractAction action, const PointedThing& pointed)
@@ -1149,7 +1164,15 @@ void Client::interact(InteractAction action, const PointedThing& pointed)
 
 	pkt.putLongString(tmp_os.str());
 
-	writePlayerPos(myplayer, &m_env.getClientMap(), &pkt, m_camera->getCameraMode() == CAMERA_MODE_THIRD_FRONT);
+	(void)writePlayerPos(&m_last_movement_data,
+			myplayer, &m_env.getClientMap(),
+			m_camera->getCameraMode() == CAMERA_MODE_THIRD_FRONT);
+	pkt.putRawString(m_last_movement_data);
+
+	// TOSERVER_INTERACT is a reliable packet. TOSERVER_PLAYERPOS isn't, thus may arrive
+	// (out of order) after this packet. Trigger re-sends to fix up the misinformation.
+	m_playerpos_repeat_count = 0;
+	m_playerpos_send_timer = 0;
 
 	Send(&pkt);
 }
@@ -1443,54 +1466,25 @@ void Client::sendPlayerPos()
 		return;
 
 	ClientMap &map = m_env.getClientMap();
-	u8 camera_fov   = std::fmin(255.0f, map.getCameraFov() * 80.0f);
-	u8 wanted_range = std::fmin(255.0f,
-			std::ceil(map.getWantedRange() * (1.0f / MAP_BLOCKSIZE)));
-
-	u32 keyPressed = player->control.getKeysPressed();
 	bool camera_inverted = m_camera->getCameraMode() == CAMERA_MODE_THIRD_FRONT;
-	f32 movement_speed = player->control.movement_speed;
-	f32 movement_dir = player->control.movement_direction;
 
-	bool identical = (
-			player->last_position        == player->getPosition() &&
-			player->last_speed           == player->getSpeed()    &&
-			player->last_pitch           == player->getPitch()    &&
-			player->last_yaw             == player->getYaw()      &&
-			player->last_keyPressed      == keyPressed            &&
-			player->last_camera_fov      == camera_fov            &&
-			player->last_camera_inverted == camera_inverted       &&
-			player->last_wanted_range    == wanted_range          &&
-			player->last_movement_speed  == movement_speed        &&
-			player->last_movement_dir    == movement_dir);
+	bool changed = writePlayerPos(&m_last_movement_data,
+			player, &map, camera_inverted);
 
-	if (identical) {
+	if (!changed) {
 		// Since the movement info is sent non-reliable an unfortunate desync might
 		// occur if we stop sending and the last packet gets lost or re-ordered.
 		// To make this situation less likely we stop sending duplicate packets
 		// only after a delay.
 		m_playerpos_repeat_count++;
-		if (m_playerpos_repeat_count >= 5)
+		if (m_playerpos_repeat_count >= PLAYER_POS_SEND_REPEATS)
 			return;
 	} else {
 		m_playerpos_repeat_count = 0;
 	}
 
-	player->last_position        = player->getPosition();
-	player->last_speed           = player->getSpeed();
-	player->last_pitch           = player->getPitch();
-	player->last_yaw             = player->getYaw();
-	player->last_keyPressed      = keyPressed;
-	player->last_camera_fov      = camera_fov;
-	player->last_camera_inverted = camera_inverted;
-	player->last_wanted_range    = wanted_range;
-	player->last_movement_speed  = movement_speed;
-	player->last_movement_dir    = movement_dir;
-
-	NetworkPacket pkt(TOSERVER_PLAYERPOS, 12 + 12 + 4 + 4 + 4 + 1 + 1 + 1 + 4 + 4);
-
-	writePlayerPos(player, &map, &pkt, camera_inverted);
-
+	NetworkPacket pkt(TOSERVER_PLAYERPOS, 0);
+	pkt.putRawString(m_last_movement_data);
 	Send(&pkt);
 }
 
