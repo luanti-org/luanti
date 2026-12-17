@@ -336,7 +336,7 @@ void Clouds::updateMesh()
 	const u32 quad_count = mb->getVertexCount() / 4;
 	for (u32 k = 0; k < quad_count; ++k) {
 		u32 quad_idxs[6] = {0, 1, 2, 2, 3, 0};
-		mb->Indices->appendWithOffset(&quad_idxs[0], &quad_idxs[6], 4 * k);
+		mb->Indices->append(&quad_idxs[0], &quad_idxs[6], 4 * k);
 	}
 	mb->setDirty(scene::EBT_INDEX);
 

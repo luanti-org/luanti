@@ -4,22 +4,21 @@
 
 #include "IndexBuffer.h"
 
-#include <algorithm>
 #include <numeric>
+#include <stdexcept>
 
 template<class T>
 static std::vector<T> iota_descending(T n)
 {
 	std::vector<T> v(n);
-	std::iota(v.begin(), v.end(), 0);
-	std::reverse(v.begin(), v.end());
+	std::iota(v.rbegin(), v.rend(), 0);
 	return v;
 }
 
 namespace scene
 {
 
-irr_ptr<IndexBuffer> IndexBuffer::descending(u32 n)
+irr_ptr<IndexBuffer> IndexBuffer::make_descending(u32 n)
 {
 	auto res = make_irr<IndexBuffer>();
 	if (n <= U16_MAX) {
@@ -76,6 +75,21 @@ u32 IndexBuffer::get(u32 i) const
 	}, data);
 }
 
+void IndexBuffer::reserve(u32 cap, u32 n_verts)
+{
+	const auto *vec_16 = std::get_if<std::vector<u16>>(&data);
+	if (vec_16 && n_verts >= U16_MAX) {
+		std::vector<u32> v;
+		v.reserve(cap);
+		v.insert(v.end(), vec_16->begin(), vec_16->end());
+		data = std::move(v);
+	} else {
+		std::visit([&](auto &vec) {
+			vec.reserve(cap);
+		}, data);
+	}
+}
+
 void IndexBuffer::pushBack(u32 index)
 {
 	if (auto *vec_16 = std::get_if<std::vector<u16>>(&data)) {
@@ -89,14 +103,12 @@ void IndexBuffer::pushBack(u32 index)
 	std::get<std::vector<u32>>(data).push_back(index);
 }
 
-void IndexBuffer::applyOffset(u32 i, u32 j, s32 offset)
+// TODO remove once we have proper checked operations
+static u32 ckd_sub(u32 lhs, u32 rhs)
 {
-	if (offset == 0)
-		return;
-	return std::visit([=](auto &vec) {
-		for (u32 k = i; k < j; ++k)
-			vec[k] += offset;
-	}, data);
+	if (rhs > lhs)
+		throw std::underflow_error("lhs - rhs < 0");
+	return lhs - rhs;
 }
 
 u32 IndexBuffer::getPrimitiveCount(E_PRIMITIVE_TYPE primitiveType) const
@@ -106,15 +118,15 @@ u32 IndexBuffer::getPrimitiveCount(E_PRIMITIVE_TYPE primitiveType) const
 	case scene::EPT_POINTS:
 		return indexCount;
 	case scene::EPT_LINE_STRIP:
-		return indexCount - 1;
+		return ckd_sub(indexCount, 1);
 	case scene::EPT_LINE_LOOP:
 		return indexCount;
 	case scene::EPT_LINES:
 		return indexCount / 2;
 	case scene::EPT_TRIANGLE_STRIP:
-		return (indexCount - 2);
+		return ckd_sub(indexCount, 2);
 	case scene::EPT_TRIANGLE_FAN:
-		return (indexCount - 2);
+		return ckd_sub(indexCount, 2);
 	case scene::EPT_TRIANGLES:
 		return indexCount / 3;
 	case scene::EPT_POINT_SPRITES:

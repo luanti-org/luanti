@@ -855,7 +855,7 @@ void Sky::updateStars()
 	}
 	for (u16 i = 0; i < m_star_params.count; i++) {
 		u32 quad_idxs[6] = {0, 1, 2, 2, 3, 0};
-		indices.appendWithOffset(&quad_idxs[0], &quad_idxs[6], i * 4);
+		indices.append(&quad_idxs[0], &quad_idxs[6], i * 4);
 	}
 	m_stars->setHardwareMappingHint(scene::EHM_STATIC);
 }

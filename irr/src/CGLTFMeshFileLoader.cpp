@@ -746,7 +746,7 @@ irr_ptr<IndexBuffer> SelfType::MeshExtractor::getIndices(
 {
 	const auto accessorIdx = primitive.indices;
 	if (!accessorIdx.has_value()) {
-		return IndexBuffer::descending(nVerts);
+		return IndexBuffer::make_descending(nVerts);
 	}
 
 	auto res = make_irr<IndexBuffer>();

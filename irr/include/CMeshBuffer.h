@@ -105,7 +105,7 @@ public:
 		for (u32 i = vertexCount; i < getVertexCount(); i++)
 			BoundingBox.addInternalPoint(Vertices->getPosition(i));
 
-		Indices->appendWithOffset(indices, indices + numIndices, vertexCount);
+		Indices->append(indices, indices + numIndices, vertexCount);
 	}
 
 	//! Describe what kind of primitive geometry is used by the meshbuffer

@@ -108,8 +108,7 @@ namespace {
 		for (size_t j = vcount; j < dst->Vertices->Data.size(); j++)
 			dst->Vertices->Data[j].Pos += translate;
 
-		const auto iptr = src->getIndices();
-		dst->Indices->appendWithOffset(iptr, iptr + src->getIndexCount(), vcount);
+		dst->Indices->append(src->getIndexBuffer(), vcount);
 	}
 
 	template <typename T>
@@ -999,8 +998,8 @@ static u32 transformBuffersToDrawOrder(
 				assert(tmp->getPrimitiveType() == buf->getPrimitiveType());
 				tmp->Material = buf->getMaterial();
 				// preallocate approximately
-				tmp->Vertices->Data.reserve(MYMIN(U16_MAX, total_vtx));
-				// TODO this might actually matter: tmp->Indices->data.reserve(total_idx);
+				tmp->Vertices->Data.reserve(total_vtx);
+				tmp->Indices->reserve(total_idx, total_vtx);
 			}
 			appendToMeshBuffer(tmp, buf, translate);
 		}

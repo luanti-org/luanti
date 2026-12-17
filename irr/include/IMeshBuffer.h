@@ -116,22 +116,6 @@ public:
 		return getIndexBuffer()->getIndexType();
 	}
 
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline const u16 *getIndices() const
-	{
-		assert(getIndexBuffer()->getIndexType() == video::EIT_16BIT);
-		return static_cast<const u16*>(getIndexBuffer()->getData());
-	}
-
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline u16 *getIndices()
-	{
-		assert(getIndexBuffer()->getIndexType() == video::EIT_16BIT);
-		return static_cast<u16*>(getIndexBuffer()->getData());
-	}
-
 	//! Get amount of indices in this meshbuffer.
 	/** \return Number of indices in this buffer. */
 	inline u32 getIndexCount() const
