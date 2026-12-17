@@ -535,12 +535,10 @@ void ServerMap::save(ModifiedState save_level)
 	bool save_started = false;
 
 	for (auto &sector_it : m_sectors) {
-		MapSector *sector = sector_it.second;
+		const MapSector *sector = sector_it.second;
 
-		MapBlockVect blocks;
-		sector->getBlocks(blocks);
-
-		for (MapBlock *block : blocks) {
+		for (const auto &block_pair : sector->getBlocks()) {
+			MapBlock *block = block_pair.second.get();
 			block_count_all++;
 
 			if(block->getModified() >= (u32)save_level) {
