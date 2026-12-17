@@ -322,10 +322,9 @@ template<class VertexType, class SMeshBufferType>
 static scene::IMeshBuffer *cloneMeshBuffer(scene::IMeshBuffer *mesh_buffer)
 {
 	auto *v = static_cast<VertexType *>(mesh_buffer->getVertices());
-	u16 *indices = mesh_buffer->getIndices();
 	auto *cloned_buffer = new SMeshBufferType();
-	cloned_buffer->append(v, mesh_buffer->getVertexCount(), indices,
-			mesh_buffer->getIndexCount());
+	cloned_buffer->append(v, mesh_buffer->getVertexCount(),
+			*mesh_buffer->getIndexBuffer());
 	// Rigidly animated meshes may have transformation matrices that need to be applied
 	if (auto *sbuf = dynamic_cast<scene::SSkinMeshBuffer *>(mesh_buffer)) {
 		applyToMeshBuffer(cloned_buffer, [sbuf](video::S3DVertex *vertex) {

@@ -3,21 +3,13 @@
 // Copyright (C) 2018 numzero, Lobachevskiy Vitaliy <numzer0@yandex.ru>
 
 #include "collector.h"
-#include <stdexcept>
 #include <cassert>
 
-bool PreMeshBuffer::append(const PreMeshBuffer &other)
+void PreMeshBuffer::append(const PreMeshBuffer &other)
 {
 	const size_t nv = vertices.size();
-	const size_t ni = indices.size();
-	if (nv + other.vertices.size() > U16_MAX)
-		return false;
-
 	vertices.insert(vertices.end(), other.vertices.begin(), other.vertices.end());
-	indices.insert(indices.end(), other.indices.begin(), other.indices.end());
-	for (size_t i = ni; i < indices.size(); i++)
-		indices[i] += nv;
-	return true;
+	indices.append(other.indices, nv);
 }
 
 void MeshCollector::append(const TileSpec &tile, const video::S3DVertex *vertices,
@@ -31,8 +23,28 @@ void MeshCollector::append(const TileSpec &tile, const video::S3DVertex *vertice
 	}
 }
 
+void MeshCollector::append(const TileSpec &tile, const video::S3DVertex *vertices,
+		u32 numVertices, const scene::IndexBuffer &indices)
+{
+	std::visit([&](const auto &vec) {
+		for (int layernum = 0; layernum < MAX_TILE_LAYERS; layernum++) {
+			const TileLayer &layer = tile.layers[layernum];
+			if (layer.empty())
+				continue;
+			appendLayer(layer, vertices, numVertices, vec.data(), vec.size(), layernum);
+		}
+	}, indices.data);
+}
+
 void MeshCollector::append(const TileLayer &layer, const video::S3DVertex *vertices,
 		u32 numVertices, const u16 *indices, u32 numIndices, u8 layernum)
+{
+	appendLayer(layer, vertices, numVertices, indices, numIndices, layernum);
+}
+
+template<typename Index>
+void MeshCollector::appendLayer(const TileLayer &layer, const video::S3DVertex *vertices,
+		u32 numVertices, const Index *indices, u32 numIndices, u8 layernum)
 {
 	PreMeshBuffer &p = findBuffer(layer, layernum, numVertices);
 
@@ -47,21 +59,20 @@ void MeshCollector::append(const TileLayer &layer, const video::S3DVertex *verti
 				(vertices[i].Pos - m_center_pos).getLengthSQ());
 	}
 
-	for (u32 i = 0; i < numIndices; i++)
-		p.indices.push_back(indices[i] + vertex_count);
+	p.indices.append(indices, indices + numIndices, vertex_count);
 }
 
 PreMeshBuffer &MeshCollector::findBuffer(
 		const TileLayer &layer, u8 layernum, u32 numVertices)
 {
-	if (numVertices > U16_MAX)
-		// TODO support 32-bit index buffers; but only use them if necessary
-		throw std::invalid_argument(
-				"Mesh can't contain more than 65536 vertices");
 	std::vector<PreMeshBuffer> &buffers = prebuffers[layernum];
-	for (PreMeshBuffer &p : buffers)
-		if (p.layer == layer && p.vertices.size() + numVertices <= U16_MAX)
+	for (PreMeshBuffer &p : buffers) {
+		if (p.layer == layer && p.vertices.size() + numVertices < U16_MAX) {
+			// Note: Still use U16_MAX here, using u32 mesh buffers only if necessary
+			// (e.g. for particularly large meshes).
 			return p;
+		}
+	}
 	buffers.emplace_back(layer);
 	return buffers.back();
 }

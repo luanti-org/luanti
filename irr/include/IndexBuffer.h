@@ -34,6 +34,8 @@ struct IndexBuffer : public virtual IReferenceCounted, public HWBuffer
 
 	u32 getCount() const override;
 
+	bool empty() const { return getCount() == 0; }
+
 	video::E_INDEX_TYPE getIndexType() const;
 
 	/// Get the i-th index

@@ -49,9 +49,11 @@ public:
 	virtual const scene::IVertexBuffer *getVertexBuffer() const = 0;
 
 	/// Get the vertex buffer
+	// TODO always non-null, should be a reference
 	virtual scene::IVertexBuffer *getVertexBuffer() = 0;
 
 	/// Get the index buffer
+	// TODO always non-null, should be a reference
 	virtual const scene::IndexBuffer *getIndexBuffer() const = 0;
 
 	/// Get the index buffer

@@ -108,7 +108,7 @@ namespace {
 		for (size_t j = vcount; j < dst->Vertices->Data.size(); j++)
 			dst->Vertices->Data[j].Pos += translate;
 
-		dst->Indices->append(src->getIndexBuffer(), vcount);
+		dst->Indices->append(*src->getIndexBuffer(), vcount);
 	}
 
 	template <typename T>
