@@ -242,6 +242,11 @@ void RemoteClient::GetNextBlocks (
 
 	const v3s16 cam_pos_nodes = floatToInt(camera_pos, BS);
 
+	// Calculate FOV attributes here, once per call
+	// see numeric.h for details
+	const f32 target_cos_sq = getFovCosSq(camera_fov);
+	const f32 adjdist = getFovAdj(camera_fov);
+
 	s16 d;
 	for (d = d_start; d <= d_max; d++) {
 		/*
@@ -284,7 +289,7 @@ void RemoteClient::GetNextBlocks (
 				(0.1 is about 5 degrees)
 			*/
 			f32 dist;
-			if (!(isBlockInSight(p, camera_pos, camera_dir, camera_fov,
+			if (!(isBlockInSightEx(p, camera_pos, camera_dir, target_cos_sq, adjdist,
 						d_blocks_in_sight, &dist) ||
 					(playerspeed.getLength() > 1.0f * BS &&
 					isBlockInSight(p, camera_pos, playerspeeddir, 0.1f,
@@ -452,34 +457,6 @@ void RemoteClient::SetBlocksNotSent(const std::vector<v3s16> &blocks, bool low_p
 {
 	for (v3s16 p : blocks) {
 		SetBlockNotSent(p, low_priority);
-	}
-}
-
-void RemoteClient::fixupNodePrediction(InteractAction action,
-	const PointedThing &pointed, bool prediction_success)
-{
-	if (pointed.type != POINTEDTHING_NODE)
-		return;  // Not node-related
-
-	if (action != INTERACT_PLACE && action != INTERACT_DIGGING_COMPLETED)
-		return;  // Client made no placement or dig prediction
-
-	// The client may have an outdated mapblock if the placement or dig
-	// prediction was wrong or if an old mapblock is still being sent to it.
-	v3s16 blockpos = getNodeBlockPos(pointed.node_undersurface);
-	if (!prediction_success
-			|| m_blocks_sending.find(blockpos) != m_blocks_sending.end()) {
-		SetBlockNotSent(blockpos);
-	}
-
-	// When placing the client may have predicted the above node instead
-	if (action != INTERACT_PLACE)
-		return;
-
-	v3s16 blockpos2 = getNodeBlockPos(pointed.node_abovesurface);
-	if (blockpos2 != blockpos && (!prediction_success
-			|| m_blocks_sending.find(blockpos2) != m_blocks_sending.end())) {
-		SetBlockNotSent(blockpos2);
 	}
 }
 

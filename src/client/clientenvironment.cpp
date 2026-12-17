@@ -69,6 +69,21 @@ void ClientEnvironment::setLocalPlayer(LocalPlayer *player)
 	m_local_player = player;
 }
 
+void ClientEnvironment::updateCameraOffset(const v3s16 &camera_offset)
+{
+	m_camera_offset = camera_offset;
+
+	// The scene node positions of all objects are relative to the camera
+	// offset. Update them right away so that positions which are derived
+	// from the scene graph (see GenericCAO::getPosition()) are always in
+	// sync with the new offset. Otherwise they would be off until each
+	// object is stepped, which e.g. results in a wrong position of an
+	// attached local player around camera offset boundaries.
+	m_ao_manager.forEach([] (ClientActiveObject *obj) {
+		obj->updateCameraOffset();
+	});
+}
+
 void ClientEnvironment::step(float dtime)
 {
 	/* Step time of day */
@@ -459,7 +474,7 @@ void ClientEnvironment::getSelectedActiveObjects(
 		if (gcao != nullptr && gcao->getProperties().rotate_selectionbox) {
 			gcao->getSceneNode()->updateAbsolutePosition();
 			const v3f rad = obj->getSceneNode()->getAbsoluteTransformation().getRotationRadians();
-			collision = boxLineCollision(selection_box, core::quaternion(rad),
+			collision = boxLineCollision(selection_box, core::quaternion::eulerXYZ(rad),
 				rel_pos, line_vector, &current_intersection, &current_normal, &current_raw_normal);
 		} else {
 			collision = boxLineCollision(selection_box, rel_pos, line_vector,
@@ -488,17 +503,3 @@ void ClientEnvironment::getSelectedActiveObjects(
 	}
 }
 
-void ClientEnvironment::updateFrameTime(bool is_paused)
-{
-	// if paused, m_frame_time_pause_accumulator increases by dtime,
-	// otherwise, m_frame_time increases by dtime
-	if (is_paused) {
-		m_frame_dtime = 0;
-		m_frame_time_pause_accumulator = porting::getTimeMs() - m_frame_time;
-	}
-	else {
-		auto new_frame_time = porting::getTimeMs() - m_frame_time_pause_accumulator;
-		m_frame_dtime = new_frame_time - MYMAX(m_frame_time, m_frame_time_pause_accumulator);
-		m_frame_time = new_frame_time;
-	}
-}

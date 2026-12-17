@@ -226,9 +226,21 @@ bool Settings::parseConfigLines(std::istream &is, std::string_view location)
 				log_to << " in " << location;
 			log_to << std::endl;
 			break;
-		case SPE_KVPAIR:
+		case SPE_KVPAIR: {
+			auto it = m_settings.find(name);
+			// Groups hold nested settings rather than a single value, so a same-named key
+			// is a type conflict, not a duplicate; "using latest value" would not apply.
+			if (it != m_settings.end() && !it->second.is_group) {
+				warningstream << "Duplicate setting \"" << name << "\"";
+				if (!location.empty())
+					warningstream << " in " << location;
+				if (it->second.value != value)
+					warningstream << ", using latest value";
+				warningstream << std::endl;
+			}
 			m_settings[name] = SettingsEntry(std::move(value));
 			break;
+		}
 		case SPE_END:
 			return true;
 		case SPE_GROUP: {

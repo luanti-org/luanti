@@ -1,7 +1,7 @@
 // Luanti
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2010-2013 celeron55, Perttu Ahola <celeron55@gmail.com>
-// Copyright (C) 2013-2020 Minetest core developers & community
+// Copyright (C) 2013-2020 Luanti core developers & community
 
 #include "player_sao.h"
 #include "nodedef.h"
@@ -120,11 +120,13 @@ std::string PlayerSAO::getClientInitializationData(u16 protocol_version)
 		if (anim.state != TrackAnimation::State::STOPPED)
 			append_message(generateUpdateAnimationCommand(track));
 	}
+	if (m_sprite_animation)
+		append_message(generateSetSpriteCommand(*m_sprite_animation));
 	for (const auto &it : m_bone_override) {
 		append_message(generateUpdateBoneOverrideCommand(
 			it.first, it.second));
 	}
-	append_message(generateUpdateAttachmentCommand());
+	append_message(generateUpdateAttachmentCommand(protocol_version));
 	append_message(generateUpdatePhysicsOverrideCommand());
 
 	for (const auto &id : getAttachmentChildIds()) {
@@ -232,7 +234,7 @@ void PlayerSAO::step(float dtime, bool send_recommended)
 	}
 
 	// If attached, check that our parent is still there. If it isn't, detach.
-	if (m_attachment_parent_id && !getParent()) {
+	if (m_attachment.parent_id && !getParent()) {
 		// This is handled when objects are removed from the map
 		warningstream << "PlayerSAO::step() id=" << m_id <<
 			" is attached to nonexistent parent. This is a bug." << std::endl;
@@ -264,6 +266,18 @@ void PlayerSAO::step(float dtime, bool send_recommended)
 	// the last known origin.
 	if (auto *parent = getParent()) {
 		v3f pos = parent->getBasePosition();
+
+		// Stay in sync with `GenericCAO::getPosition()` to ensure correct shootline
+		// calculations. This is relevant for the Lua API and interaction range checks.
+		// Note: This does not take bones into consideration.
+		if (m_attachment.flags & AttachmentData::MOVE_CAMERA) {
+			if (auto *unit_parent = dynamic_cast<UnitSAO *>(parent)) {
+				// Rotate the offset like the clients do for attachments
+				pos += unit_parent->getTotalRotation() * m_attachment.position;
+			} else {
+				pos += m_attachment.position;
+			}
+		}
 		m_last_good_position = pos;
 		setBasePosition(pos);
 
@@ -360,7 +374,7 @@ void PlayerSAO::setPos(const v3f &pos)
 		return;
 
 	// Send mapblock of target location
-	v3s16 blockpos = v3s16(pos.X / MAP_BLOCKSIZE, pos.Y / MAP_BLOCKSIZE, pos.Z / MAP_BLOCKSIZE);
+	v3s16 blockpos = getNodeBlockPos(floatToInt(pos, BS));
 	m_env->getServer()->SendBlock(getPeerID(), blockpos);
 
 	setBasePosition(pos);
@@ -460,10 +474,11 @@ u32 PlayerSAO::punch(v3f dir,
 	float time_from_last_punch,
 	u16 initial_wear)
 {
+	bool puncher_is_player = puncher && puncher->getType() == ACTIVEOBJECT_TYPE_PLAYER;
+
 	// No effect if PvP disabled or if immortal
 	if (isImmortal() || !g_settings->getBool("enable_pvp")) {
-		if (puncher && puncher->getType() == ACTIVEOBJECT_TYPE_PLAYER) {
-			// create message and add to list
+		if (puncher_is_player) {
 			sendPunchCommand();
 			return 0;
 		}
@@ -483,10 +498,8 @@ u32 PlayerSAO::punch(v3f dir,
 		setHP((s32)getHP() - (s32)hitparams.hp,
 				PlayerHPChangeReason(PlayerHPChangeReason::PLAYER_PUNCH, puncher));
 	} else { // override client prediction
-		if (puncher->getType() == ACTIVEOBJECT_TYPE_PLAYER) {
-			// create message and add to list
+		if (puncher_is_player)
 			sendPunchCommand();
-		}
 	}
 
 	if (puncher) {

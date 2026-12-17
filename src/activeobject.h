@@ -103,12 +103,12 @@ struct BoneOverride
 			progress = 1.0f;
 		rot.slerp(rotation.previous, rotation.next, progress);
 		if (!rotation.absolute) {
-			core::quaternion anim_rot(anim_rot_euler * core::DEGTORAD);
+			const auto anim_rot = core::quaternion::eulerXYZ(anim_rot_euler * core::DEGTORAD);
 			rot = rot * anim_rot; // first rotate by anim. bone rot., then rot.
 		}
 
 		v3f rot_euler;
-		rot.toEuler(rot_euler);
+		rot.toEulerXYZ(rot_euler);
 		return rot_euler * core::RADTODEG;
 	}
 
@@ -147,7 +147,24 @@ struct BoneOverride
 };
 
 typedef std::unordered_map<std::string, BoneOverride> BoneOverrideMap;
+typedef u16 object_t;
 
+struct AttachmentData
+{
+	enum Flags : u8 {
+		FORCE_VISIBLE = 0x01,
+		MOVE_CAMERA = 0x02
+	};
+
+	object_t parent_id = 0;
+	std::string bone;
+	v3f position;
+	v3f rotation;
+	u8 flags = 0;
+
+	void serialize(std::ostream &os, u16 protocol_version) const;
+	void deSerialize(std::istream &is);
+};
 
 /*
 	Parent class for ServerActiveObject and ClientActiveObject
@@ -155,8 +172,6 @@ typedef std::unordered_map<std::string, BoneOverride> BoneOverrideMap;
 class ActiveObject
 {
 public:
-	typedef u16 object_t;
-
 	ActiveObject(object_t id):
 		m_id(id)
 	{
@@ -198,16 +213,14 @@ public:
 	virtual bool collideWithObjects() const = 0;
 
 
-	virtual void setAttachment(object_t parent_id, const std::string &bone, v3f position,
-			v3f rotation, bool force_visible) {}
-	virtual void getAttachment(object_t *parent_id, std::string *bone, v3f *position,
-			v3f *rotation, bool *force_visible) const {}
+	virtual void setAttachment(const AttachmentData &attachment) {}
+	virtual void getAttachment(AttachmentData &attachment) const {}
 	// Detach all children
 	virtual void clearChildAttachments() {}
 	// Detach from parent
 	virtual void clearParentAttachment()
 	{
-		setAttachment(0, "", v3f(), v3f(), false);
+		setAttachment({});
 	}
 
 	// To be called from setAttachment() and descendants, but not manually!

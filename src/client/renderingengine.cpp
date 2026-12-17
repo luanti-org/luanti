@@ -5,7 +5,6 @@
 
 #include <optional>
 #include <irrlicht.h>
-#include "IMeshCache.h"
 #include "fontengine.h"
 #include "client.h"
 #include "clouds.h"
@@ -25,6 +24,7 @@
 #include "filesys.h"
 #include "irrlicht_changes/static_text.h"
 #include "irr_ptr.h"
+#include "IAnimatedMesh.h"
 
 RenderingEngine *RenderingEngine::s_singleton = nullptr;
 
@@ -196,6 +196,7 @@ RenderingEngine::RenderingEngine(MyEventReceiver *receiver)
 	params.Fullscreen = fullscreen;
 	params.WindowMaximized = window_maximized;
 	params.WindowResizable = 1; // 1 means always (required for window_maximized)
+	params.WindowHighPixelDensity = g_settings->getBool("window_hidpi");
 	params.Stencilbuffer = false;
 	params.Vsync = vsync;
 	params.EventReceiver = receiver;
@@ -263,8 +264,7 @@ void RenderingEngine::setResizable(bool resize)
 
 void RenderingEngine::cleanupMeshCache()
 {
-	auto mesh_cache = m_device->getSceneManager()->getMeshCache();
-	mesh_cache->clear();
+	m_device->getSceneManager()->getMeshCache().clear();
 }
 
 bool RenderingEngine::setupTopLevelWindow()
@@ -462,7 +462,7 @@ void RenderingEngine::autosaveScreensizeAndCo(
 		return;
 
 	// Note: If the screensize or similar hasn't changed (i.e. it's the same as
-	// the setting was when minetest started, as given by the initial_* parameters),
+	// the setting was when luanti started, as given by the initial_* parameters),
 	// we do not want to save the thing. This allows users to also manually change
 	// the settings.
 

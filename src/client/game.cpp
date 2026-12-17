@@ -152,12 +152,11 @@ public:
 		get_sunlight_color(&sunlight, daynight_ratio);
 		m_day_light.set(sunlight, services);
 
-		u32 animation_timer = m_client->getEnv().getFrameTime() % 1000000;
-		float animation_timer_f = (float)animation_timer / 100000.f;
+		// for some reason these are in hectoseconds?!
+		float animation_timer_f = m_client->getAnimationTime() / 100.f;
 		m_animation_timer_vertex.set(&animation_timer_f, services);
 		m_animation_timer_pixel.set(&animation_timer_f, services);
-
-		float animation_timer_delta_f = (float)m_client->getEnv().getFrameTimeDelta() / 100000.f;
+		float animation_timer_delta_f = m_client->getAnimationDelta() / 100.f;
 		m_animation_timer_delta_vertex.set(&animation_timer_delta_f, services);
 		m_animation_timer_delta_pixel.set(&animation_timer_delta_f, services);
 
@@ -488,8 +487,6 @@ void Game::run()
 	}
 
 	draw_times.reset();
-
-	set_light_curve(g_settings->getFloat("display_gamma"));
 
 	m_touch_simulate_aux1 = g_settings->getBool("fast_move")
 			&& client->checkPrivilege("fast");
@@ -2906,16 +2903,6 @@ PointedThing Game::updatePointedThing(
 		video::SColor c;
 		final_color_blend(&c, light_level, daynight_ratio);
 
-		// Modify final color a bit with time
-		u32 timer = client->getEnv().getFrameTime() % 5000;
-		float timerf = (float) (core::PI * ((timer / 2500.0) - 0.5));
-		float sin_r = 0.08f * std::sin(timerf);
-		float sin_g = 0.08f * std::sin(timerf + core::PI * 0.5f);
-		float sin_b = 0.08f * std::sin(timerf + core::PI);
-		c.setRed(core::clamp(core::round32(c.getRed() * (0.8 + sin_r)), 0, 255));
-		c.setGreen(core::clamp(core::round32(c.getGreen() * (0.8 + sin_g)), 0, 255));
-		c.setBlue(core::clamp(core::round32(c.getBlue() * (0.8 + sin_b)), 0, 255));
-
 		// Set mesh final color
 		hud->setSelectionMeshColor(c);
 	}
@@ -3180,14 +3167,24 @@ bool Game::nodePlacement(const ItemDefinition &selected_def,
 	try {
 		LocalPlayer *player = client->getEnv().getLocalPlayer();
 
+		bool build_where_you_stand = g_settings->getBool("enable_build_where_you_stand");
+		bool stands_inside = false;
+		if (!build_where_you_stand) {
+			// Check if attempting to place a node that player stands inside,
+			// depending on the player's height
+			aabb3f collisionbox = player->getCollisionbox();
+			int player_height = ceilf((collisionbox.MaxEdge.Y - collisionbox.MinEdge.Y) / BS);
+			player_height = MYMAX(player_height, 1);
+			v3s16 diff = neighborpos - player->getStandingNodePos();
+			stands_inside = (diff.X == 0 && diff.Z == 0 && diff.Y >= 1 && diff.Y <= player_height);
+		}
+
 		// Don't place node when player would be inside new node
 		// NOTE: This is to be eventually implemented by a mod as client-side Lua
 		if (!predicted_f.walkable ||
-				g_settings->getBool("enable_build_where_you_stand") ||
+				build_where_you_stand ||
 				(client->checkPrivilege("noclip") && g_settings->getBool("noclip")) ||
-				(predicted_f.walkable &&
-					neighborpos != player->getStandingNodePos() + v3s16(0, 1, 0) &&
-					neighborpos != player->getStandingNodePos() + v3s16(0, 2, 0))) {
+				(predicted_f.walkable && !stands_inside)) {
 			// This triggers the required mesh update too
 			client->addNode(p, predicted_node);
 			// Report to server
@@ -3400,12 +3397,6 @@ void Game::updateFrame(ProfilerGraph *graph, RunStats *stats, f32 dtime,
 	ZoneScoped;
 	TimeTaker tt_update("Game::updateFrame()");
 	LocalPlayer *player = client->getEnv().getLocalPlayer();
-
-	/*
-		Frame time
-	*/
-
-	client->getEnv().updateFrameTime(m_is_paused);
 
 	/*
 		Fog range

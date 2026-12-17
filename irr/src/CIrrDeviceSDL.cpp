@@ -333,7 +333,8 @@ void CIrrDeviceSDL::resetReceiveTextInputEvents()
 			SDL_StartTextInput(Window);
 		}
 	} else {
-		SDL_StopTextInput(Window);
+		if (SDL_TextInputActive(Window))
+			SDL_StopTextInput(Window);
 	}
 }
 
@@ -357,11 +358,11 @@ CIrrDeviceSDL::CIrrDeviceSDL(const SIrrlichtCreationParameters &param) :
 
 		SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
 
-		// Minetest does its own screen keyboard handling.
+		// Luanti does its own screen keyboard handling.
 		SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
 #endif
 
-		// Minetest has its own signal handler
+		// Luanti has its own signal handler
 		SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 
 		// Disabling the compositor is not a good idea in windowed mode.
@@ -381,7 +382,7 @@ CIrrDeviceSDL::CIrrDeviceSDL(const SIrrlichtCreationParameters &param) :
 		SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "1");
 #endif // SDL3: Removed hint
 
-		// Minetest has its own code to synthesize mouse events from touch events,
+		// Luanti has its own code to synthesize mouse events from touch events,
 		// so we prevent SDL from doing it.
 		SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 		SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
@@ -589,7 +590,8 @@ bool CIrrDeviceSDL::createWindow()
 bool CIrrDeviceSDL::createWindowWithContext()
 {
 	u32 SDL_Flags = 0;
-	SDL_Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+	if (CreationParams.WindowHighPixelDensity)
+		SDL_Flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
 
 #ifndef _IRR_USE_SDL3_
 	SDL_Flags |= getFullscreenFlag(CreationParams.Fullscreen);
@@ -868,7 +870,7 @@ bool CIrrDeviceSDL::run()
 			// According to some web searches I did, this is probably
 			// vendor/device-specific.
 			// Since a working right mouse button is very important for
-			// Minetest, we have this little hack.
+			// Luanti, we have this little hack.
 			if (button == SDL_BUTTON_X2)
 				button = SDL_BUTTON_RIGHT;
 #endif

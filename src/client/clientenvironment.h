@@ -129,19 +129,15 @@ public:
 	const std::set<std::string> &getPlayerNames() { return m_player_names; }
 	void addPlayerName(const std::string &name) { m_player_names.insert(name); }
 	void removePlayerName(const std::string &name) { m_player_names.erase(name); }
-	void updateCameraOffset(const v3s16 &camera_offset)
-	{ m_camera_offset = camera_offset; }
+	void updateCameraOffset(const v3s16 &camera_offset);
 	v3s16 getCameraOffset() const { return m_camera_offset; }
 
-	void updateFrameTime(bool is_paused);
-	u64 getFrameTime() const { return m_frame_time; }
-	u64 getFrameTimeDelta() const { return m_frame_dtime; }
 
 private:
 	irr_ptr<ClientMap> m_map;
 	LocalPlayer *m_local_player = nullptr;
-	ITextureSource *m_texturesource;
-	Client *m_client;
+	ITextureSource *m_texturesource = nullptr;
+	Client *m_client = nullptr;
 	ClientScripting *m_script = nullptr;
 	client::ActiveObjectMgr m_ao_manager;
 	std::vector<ClientSimpleObject*> m_simple_objects;
@@ -149,7 +145,4 @@ private:
 	IntervalLimiter m_active_object_light_update_interval;
 	std::set<std::string> m_player_names;
 	v3s16 m_camera_offset;
-	u64 m_frame_time = 0;
-	u64 m_frame_dtime = 0;
-	u64 m_frame_time_pause_accumulator = 0;
 };

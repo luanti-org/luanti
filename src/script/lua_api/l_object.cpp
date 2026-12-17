@@ -29,8 +29,6 @@
 #include "server/player_sao.h"
 #include "server/serverinventorymgr.h"
 
-using object_t = ServerActiveObject::object_t;
-
 /*
 	ObjectRef
 */
@@ -769,7 +767,7 @@ int ObjectRef::l_set_bone_position(lua_State *L)
 		props.position.vector = check_v3f(L, 3);
 	if (!lua_isnoneornil(L, 4)) {
 		props.rotation.next_radians = check_v3f(L, 4) * core::DEGTORAD;
-		props.rotation.next = core::quaternion(props.rotation.next_radians);
+		props.rotation.next = core::quaternion::eulerXYZ(props.rotation.next_radians);
 	}
 	props.position.absolute = true;
 	props.rotation.absolute = true;
@@ -842,7 +840,7 @@ int ObjectRef::l_set_bone_override(lua_State *L)
 		lua_getfield(L, -1, "vec");
 		if (!lua_isnil(L, -1)) {
 			props.rotation.next_radians = check_v3f(L, -1);
-			props.rotation.next = core::quaternion(props.rotation.next_radians);
+			props.rotation.next = core::quaternion::eulerXYZ(props.rotation.next_radians);
 		}
 		lua_pop(L, 1);
 
@@ -921,12 +919,28 @@ int ObjectRef::l_get_bone_overrides(lua_State *L)
 	return 1;
 }
 
-// set_attach(self, parent, bone, position, rotation, force_visible)
+// set_attach(self, parent, bone, position, rotation, force_visible) or
+// set_attach(attachment_table)
 int ObjectRef::l_set_attach(lua_State *L)
 {
 	GET_ENV_PTR_NO_MAP_LOCK;
 	ObjectRef *ref = checkObject<ObjectRef>(L, 1);
-	ObjectRef *parent_ref = checkObject<ObjectRef>(L, 2);
+
+	int start_idx = 2;
+	bool table_form = lua_istable(L, 2);
+
+	if (table_form) {
+		lua_getfield(L, 2, "parent");
+		lua_getfield(L, 2, "bone");
+		lua_getfield(L, 2, "position");
+		lua_getfield(L, 2, "rotation");
+		lua_getfield(L, 2, "force_visible");
+		lua_getfield(L, 2, "move_camera");
+
+		start_idx = 3;
+	}
+
+	ObjectRef *parent_ref = checkObject<ObjectRef>(L, start_idx);
 	ServerActiveObject *sao = getobject(ref);
 	ServerActiveObject *parent = getobject(parent_ref);
 	if (sao == nullptr || parent == nullptr)
@@ -934,21 +948,25 @@ int ObjectRef::l_set_attach(lua_State *L)
 	if (sao == parent)
 		throw LuaError("ObjectRef::set_attach: attaching object to itself is not allowed.");
 
-	std::string bone;
-	v3f position;
-	v3f rotation;
-	bool force_visible;
+	AttachmentData attachment;
+	attachment.parent_id = parent->getId();
+	bool is_player = getplayersao(ref) != nullptr;
 
-	bone          = readParam<std::string>(L, 3, "");
-	position      = readParam<v3f>(L, 4, v3f(0, 0, 0));
-	rotation      = readParam<v3f>(L, 5, v3f(0, 0, 0));
-	force_visible = readParam<bool>(L, 6, false);
+	attachment.bone          = readParam<std::string>(L, start_idx+1, "");
+	attachment.position      = readParam<v3f>(L, start_idx+2, v3f(0, 0, 0));
+	attachment.rotation      = readParam<v3f>(L, start_idx+3, v3f(0, 0, 0));
 
-	sao->setAttachment(parent->getId(), bone, position, rotation, force_visible);
+	if (readParam<bool>(L, start_idx+4, false))
+		attachment.flags |= AttachmentData::FORCE_VISIBLE;
+	// "move_camera" is supported only in the table form
+	if (table_form && readParam<bool>(L, start_idx+5, false) && is_player)
+		attachment.flags |= AttachmentData::MOVE_CAMERA;
+
+	sao->setAttachment(attachment);
 	return 0;
 }
 
-// get_attach(self)
+// get_attach(self, table_form)
 int ObjectRef::l_get_attach(lua_State *L)
 {
 	GET_ENV_PTR_NO_MAP_LOCK;
@@ -957,22 +975,38 @@ int ObjectRef::l_get_attach(lua_State *L)
 	if (sao == nullptr)
 		return 0;
 
-	object_t parent_id;
-	std::string bone;
-	v3f position;
-	v3f rotation;
-	bool force_visible;
+	// Read the argument first, before anything is pushed onto the stack
+	bool table_form = readParam<bool>(L, 2, false);
 
-	sao->getAttachment(&parent_id, &bone, &position, &rotation, &force_visible);
-	if (parent_id == 0)
+	AttachmentData attachment;
+	sao->getAttachment(attachment);
+	if (attachment.parent_id == 0)
 		return 0;
 
-	ServerActiveObject *parent = env->getActiveObject(parent_id);
+	ServerActiveObject *parent = env->getActiveObject(attachment.parent_id);
+
+	if (table_form) {
+		lua_createtable(L, 0, 6);
+		getScriptApiBase(L)->objectrefGetOrCreate(L, parent);
+		lua_setfield(L, -2, "parent");
+		lua_pushlstring(L, attachment.bone.c_str(), attachment.bone.size());
+		lua_setfield(L, -2, "bone");
+		push_v3f(L, attachment.position);
+		lua_setfield(L, -2, "position");
+		push_v3f(L, attachment.rotation);
+		lua_setfield(L, -2, "rotation");
+		lua_pushboolean(L, attachment.flags & AttachmentData::FORCE_VISIBLE);
+		lua_setfield(L, -2, "force_visible");
+		lua_pushboolean(L, attachment.flags & AttachmentData::MOVE_CAMERA);
+		lua_setfield(L, -2, "move_camera");
+		return 1;
+	}
+
 	getScriptApiBase(L)->objectrefGetOrCreate(L, parent);
-	lua_pushlstring(L, bone.c_str(), bone.size());
-	push_v3f(L, position);
-	push_v3f(L, rotation);
-	lua_pushboolean(L, force_visible);
+	lua_pushlstring(L, attachment.bone.c_str(), attachment.bone.size());
+	push_v3f(L, attachment.position);
+	push_v3f(L, attachment.rotation);
+	lua_pushboolean(L, attachment.flags & AttachmentData::FORCE_VISIBLE);
 	return 5;
 }
 
@@ -1066,6 +1100,7 @@ int ObjectRef::l_set_observers(lua_State *L)
 
 	std::unordered_set<std::string> observer_names;
 	lua_pushnil(L);
+	luaL_checktype(L, 2, LUA_TTABLE);
 	while (lua_next(L, 2) != 0) {
 		std::string name = readParam<std::string>(L, -2);
 		if (!is_valid_player_name(name))
@@ -2830,52 +2865,76 @@ int ObjectRef::l_set_lighting(lua_State *L)
 	if (player == nullptr)
 		return 0;
 
-	Lighting lighting;
+	if (lua_isnoneornil(L, 2)) {
+		// reset to default
+		getServer(L)->setLighting(player, {});
+		return 0;
+	}
+	luaL_checktype(L, 2, LUA_TTABLE);
 
-	if (!lua_isnoneornil(L, 2)) {
-		luaL_checktype(L, 2, LUA_TTABLE);
-		lighting = player->getLighting();
-		lua_getfield(L, 2, "shadows");
-		if (lua_istable(L, -1)) {
-			getfloatfield(L, -1, "intensity", lighting.shadow_intensity);
-			lua_getfield(L, -1, "tint");
-			read_color(L, -1, &lighting.shadow_tint);
-			lua_pop(L, 1); // tint
-			lua_getfield(L, -1, "direction");
-			if (!lua_isnil(L, -1))
-				lighting.shadow_direction = check_v3f(L, -1);
-			lua_pop(L, 1); // direction
+	Lighting lighting = player->getLighting();
+
+	lua_getfield(L, 2, "shadows");
+	if (lua_istable(L, -1)) {
+		getfloatfield(L, -1, "intensity", lighting.shadow_intensity);
+		lua_getfield(L, -1, "tint");
+		read_color(L, -1, &lighting.shadow_tint);
+		lua_pop(L, 1); // tint
+		lua_getfield(L, -1, "direction");
+		if (!lua_isnil(L, -1))
+			lighting.shadow_direction = check_v3f(L, -1);
+		lua_pop(L, 1); // direction
+	}
+	lua_pop(L, 1); // shadows
+
+	getfloatfield(L, -1, "saturation", lighting.saturation);
+
+	lua_getfield(L, 2, "exposure");
+	if (lua_istable(L, -1)) {
+		lighting.exposure.luminance_min       = getfloatfield_default(L, -1, "luminance_min",       lighting.exposure.luminance_min);
+		lighting.exposure.luminance_max       = getfloatfield_default(L, -1, "luminance_max",       lighting.exposure.luminance_max);
+		lighting.exposure.exposure_correction = getfloatfield_default(L, -1, "exposure_correction",      lighting.exposure.exposure_correction);
+		lighting.exposure.speed_dark_bright   = getfloatfield_default(L, -1, "speed_dark_bright",   lighting.exposure.speed_dark_bright);
+		lighting.exposure.speed_bright_dark   = getfloatfield_default(L, -1, "speed_bright_dark",   lighting.exposure.speed_bright_dark);
+		lighting.exposure.center_weight_power = getfloatfield_default(L, -1, "center_weight_power", lighting.exposure.center_weight_power);
+	}
+	lua_pop(L, 1); // exposure
+
+	lua_getfield(L, 2, "volumetric_light");
+	if (lua_istable(L, -1)) {
+		getfloatfield(L, -1, "strength", lighting.volumetric_light_strength);
+		lighting.volumetric_light_strength = rangelim(lighting.volumetric_light_strength, 0.0f, 1.0f);
+	}
+	lua_pop(L, 1); // volumetric_light
+
+	lua_getfield(L, 2, "bloom");
+	if (lua_istable(L, -1)) {
+		lighting.bloom_intensity       = getfloatfield_default(L, -1, "intensity",       lighting.bloom_intensity);
+		lighting.bloom_strength_factor = getfloatfield_default(L, -1, "strength_factor", lighting.bloom_strength_factor);
+		lighting.bloom_radius          = getfloatfield_default(L, -1, "radius",          lighting.bloom_radius);
+	}
+	lua_pop(L, 1); // bloom
+
+	lua_getfield(L, 2, "static");
+	if (lua_istable(L, -1)) {
+		auto &s = lighting.static_;
+		lua_getfield(L, -1, "light_curve");
+		if (!lua_isnil(L, -1)) {
+			luaL_checktype(L, -1, LUA_TTABLE);
+			bool any = false;
+			for (int i = 0; i < StaticLighting::LIGHT_CURVE_SIZE; i++) {
+				lua_rawgeti(L, -1, i + 1);
+				any |= !lua_isnoneornil(L, -1);
+				s.light_curve[i] = lua_tointeger(L, -1);
+				lua_pop(L, 1);
+			}
+			// empty table <=> unset
+			s.light_curve_set = any;
 		}
-		lua_pop(L, 1); // shadows
-
-		getfloatfield(L, -1, "saturation", lighting.saturation);
-
-		lua_getfield(L, 2, "exposure");
-		if (lua_istable(L, -1)) {
-			lighting.exposure.luminance_min       = getfloatfield_default(L, -1, "luminance_min",       lighting.exposure.luminance_min);
-			lighting.exposure.luminance_max       = getfloatfield_default(L, -1, "luminance_max",       lighting.exposure.luminance_max);
-			lighting.exposure.exposure_correction = getfloatfield_default(L, -1, "exposure_correction",      lighting.exposure.exposure_correction);
-			lighting.exposure.speed_dark_bright   = getfloatfield_default(L, -1, "speed_dark_bright",   lighting.exposure.speed_dark_bright);
-			lighting.exposure.speed_bright_dark   = getfloatfield_default(L, -1, "speed_bright_dark",   lighting.exposure.speed_bright_dark);
-			lighting.exposure.center_weight_power = getfloatfield_default(L, -1, "center_weight_power", lighting.exposure.center_weight_power);
-		}
-		lua_pop(L, 1); // exposure
-
-		lua_getfield(L, 2, "volumetric_light");
-		if (lua_istable(L, -1)) {
-			getfloatfield(L, -1, "strength", lighting.volumetric_light_strength);
-			lighting.volumetric_light_strength = rangelim(lighting.volumetric_light_strength, 0.0f, 1.0f);
-		}
-		lua_pop(L, 1); // volumetric_light
-
-		lua_getfield(L, 2, "bloom");
-		if (lua_istable(L, -1)) {
-			lighting.bloom_intensity       = getfloatfield_default(L, -1, "intensity",       lighting.bloom_intensity);
-			lighting.bloom_strength_factor = getfloatfield_default(L, -1, "strength_factor", lighting.bloom_strength_factor);
-			lighting.bloom_radius          = getfloatfield_default(L, -1, "radius",          lighting.bloom_radius);
-		}
-		lua_pop(L, 1); // bloom
-}
+		lua_pop(L, 1); // light_curve
+		getfloatfield(L, -1, "ao_gamma", s.ao_gamma);
+	}
+	lua_pop(L, 1); // static
 
 	getServer(L)->setLighting(player, lighting);
 	return 0;
@@ -2903,6 +2962,7 @@ int ObjectRef::l_get_lighting(lua_State *L)
 	lua_setfield(L, -2, "shadows");
 	lua_pushnumber(L, lighting.saturation);
 	lua_setfield(L, -2, "saturation");
+
 	lua_newtable(L); // "exposure"
 	lua_pushnumber(L, lighting.exposure.luminance_min);
 	lua_setfield(L, -2, "luminance_min");
@@ -2917,10 +2977,12 @@ int ObjectRef::l_get_lighting(lua_State *L)
 	lua_pushnumber(L, lighting.exposure.center_weight_power);
 	lua_setfield(L, -2, "center_weight_power");
 	lua_setfield(L, -2, "exposure");
+
 	lua_newtable(L); // "volumetric_light"
 	lua_pushnumber(L, lighting.volumetric_light_strength);
 	lua_setfield(L, -2, "strength");
 	lua_setfield(L, -2, "volumetric_light");
+
 	lua_newtable(L); // "bloom"
 	lua_pushnumber(L, lighting.bloom_intensity);
 	lua_setfield(L, -2, "intensity");
@@ -2929,6 +2991,22 @@ int ObjectRef::l_get_lighting(lua_State *L)
 	lua_pushnumber(L, lighting.bloom_radius);
 	lua_setfield(L, -2, "radius");
 	lua_setfield(L, -2, "bloom");
+
+	const auto &s = lighting.static_;
+	lua_newtable(L); // "static"
+	lua_newtable(L);
+	if (s.light_curve_set) {
+		int i = 0;
+		for (u8 n : s.light_curve) {
+			lua_pushinteger(L, n);
+			lua_rawseti(L, -2, ++i);
+		}
+	}
+	lua_setfield(L, -2, "light_curve");
+	lua_pushnumber(L, s.ao_gamma);
+	lua_setfield(L, -2, "ao_gamma");
+	lua_setfield(L, -2, "static");
+
 	return 1;
 }
 

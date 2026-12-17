@@ -18,10 +18,16 @@ Our primary concerns for the security of Luanti are:
   must not be able to violate the Confidentiality, Integrity or Availability of others
   * e.g. if a client can crash the server or the server can take over the client (RCE)
 
-Typical issues that would *only* be considered regular bugs:
+Typical issues that would *only* be considered regular bugs are:
 * the user can configure Luanti so that it crashes/stops functioning
 * the network protocol is unencrypted
 * the client can fake data to attain in-game advantages (movement cheat)
+
+Cases where the server can impact the Availability of the client in a way that
+is "safe" (e.g. assertion failure, floating point exception, `NULL` dereference,
+`std::bad_alloc` or infinite loop), will also be **considered regular bugs**.
+This is because the impact is restricted to needing to restart the client (mere annoyance)
+with no risk of worse consequences.
 
 If in doubt, please report a potential issue privately so we can triage it.
 

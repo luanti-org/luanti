@@ -910,7 +910,9 @@ void ICraftAction::apply(InventoryManager *mgr,
 
 	auto list_craft_lock       = list_craft->resizeLock();
 	auto list_craftresult_lock = list_craftresult->resizeLock();
-	auto list_main_lock        = list_main->resizeLock();
+	InventoryList::ResizeLocked list_main_lock = nullptr;
+	if (list_main)
+		list_main_lock = list_main->resizeLock();
 
 	ItemStack crafted;
 	ItemStack craftresultitem;
@@ -931,7 +933,7 @@ void ICraftAction::apply(InventoryManager *mgr,
 		mgr->setInventoryModified(craft_inv);
 
 		// Add the new replacements to the list
-		IItemDefManager *itemdef = gamedef->getItemDefManager();
+		auto *itemdef = gamedef->idef();
 		for (auto &itemstack : temp) {
 			for (auto &output_replacement : output_replacements) {
 				if (itemstack.name == output_replacement.name) {
@@ -968,10 +970,10 @@ void ICraftAction::apply(InventoryManager *mgr,
 			output_replacement = list_main->addItem(output_replacement);
 		if (output_replacement.empty())
 			continue;
-		u16 count = output_replacement.count;
 		do {
-			PLAYER_TO_SA(player)->item_OnDrop(output_replacement, player,
-				player->getBasePosition());
+			u16 count = output_replacement.count;
+			output_replacement.count = PLAYER_TO_SA(player)->item_OnDrop(
+					output_replacement, player, player->getBasePosition());
 			if (count <= output_replacement.count) {
 				errorstream << "Couldn't drop replacement stack " <<
 					output_replacement.getItemString() << " because drop loop didn't "
@@ -1010,7 +1012,7 @@ bool getCraftingResult(Inventory *inv, ItemStack &result,
 	CraftInput ci;
 	ci.method = CRAFT_METHOD_NORMAL;
 	ci.width = clist->getWidth() ? clist->getWidth() : 3;
-	for (u16 i=0; i < clist->getSize(); i++)
+	for (u32 i = 0; i < clist->getSize(); i++)
 		ci.items.push_back(clist->getItem(i));
 
 	// Find out what is crafted and add it to result item slot
@@ -1022,7 +1024,7 @@ bool getCraftingResult(Inventory *inv, ItemStack &result,
 
 	if (found && decrementInput) {
 		// CraftInput has been changed, apply changes in clist
-		for (u16 i=0; i < clist->getSize(); i++) {
+		for (u32 i = 0; i < clist->getSize(); i++) {
 			clist->changeItem(i, ci.items[i]);
 		}
 	}
