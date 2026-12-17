@@ -365,8 +365,8 @@ describe("colorize()", function()
 			core.colorize("#f00", translated))
 	end)
 
-	it("colors a multiline message only once", function()
-		assert.equal(color_start .. "Hello\nworld" .. color_end,
+	it("keeps coloring multiline messages without escape sequences per line", function()
+		assert.equal(color_start .. "Hello\n" .. color_start .. "world" .. color_end,
 			core.colorize("#f00", "Hello\nworld"))
 	end)
 

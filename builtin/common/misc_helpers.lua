@@ -652,10 +652,20 @@ function core.get_background_escape_sequence(color)
 end
 
 function core.colorize(color, message)
-	-- Color the whole message at once: splitting it into lines would insert
-	-- color codes inside translation escape sequences that span lines.
+	message = tostring(message)
 	local color_code = core.get_color_escape_sequence(color)
-	return color_code .. tostring(message) .. core.get_color_escape_sequence("#fff")
+	-- If the message contains escape sequences (for example a translation
+	-- spanning lines), color it as a whole so splitting does not insert color
+	-- codes inside those sequences.
+	if message:find(ESCAPE_CHAR, 1, true) then
+		return color_code .. message .. core.get_color_escape_sequence("#fff")
+	end
+	-- Otherwise keep the existing per-line colorization behavior.
+	local lines = message:split("\n", true)
+	for i, line in ipairs(lines) do
+		lines[i] = color_code .. line
+	end
+	return table.concat(lines, "\n") .. core.get_color_escape_sequence("#fff")
 end
 
 
