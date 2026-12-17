@@ -398,6 +398,17 @@ treegen::error make_ltree(MMVManip &vmanip, v3s16 p0, const TreeDef &tree_defini
 	return SUCCESS;
 }
 
+static std::optional<v3s16> get_placement_node(MMVManip &vmanip, v3f p0)
+{
+	v3s16 p1 = v3s16(myround(p0.X), myround(p0.Y), myround(p0.Z));
+	if (!vmanip.m_area.contains(p1))
+		return std::nullopt;
+	u32 vi = vmanip.m_area.index(p1);
+	if (!is_air_or_ignore(vmanip.m_data[vi].getContent()))
+		return std::nullopt;
+	return p1;
+}
+
 static void tree_trunk_placement(MMVManip &vmanip, v3f p0, const std::vector<v3f> &points, const TreeDef &def)
 {
 	for (auto point : points)
@@ -406,17 +417,16 @@ static void tree_trunk_placement(MMVManip &vmanip, v3f p0, const std::vector<v3f
 
 static void tree_trunk_placement(MMVManip &vmanip, v3f p0, const TreeDef &tree_definition)
 {
-	v3s16 p1 = v3s16(myround(p0.X), myround(p0.Y), myround(p0.Z));
-	if (!vmanip.m_area.contains(p1))
-		return;
-	u32 vi = vmanip.m_area.index(p1);
-	content_t current_node = vmanip.m_data[vi].getContent();
-	if (!is_air_or_ignore(current_node)
-			&& current_node != tree_definition.leavesnode.getContent()
-			&& current_node != tree_definition.leaves2node.getContent()
-			&& current_node != tree_definition.fruitnode.getContent())
-		return;
-	vmanip.m_data[vi] = tree_definition.trunknode;
+	if (std::optional<v3s16> p1 = get_placement_node(vmanip, p0)) {
+		u32 vi = vmanip.m_area.index(p1);
+		content_t current_node = vmanip.m_data[vi].getContent();
+		if (!is_air_or_ignore(current_node)
+				&& current_node != tree_definition.leavesnode.getContent()
+				&& current_node != tree_definition.leaves2node.getContent()
+				&& current_node != tree_definition.fruitnode.getContent())
+			return;
+		vmanip.m_data[vi] = tree_definition.trunknode;
+	}
 }
 
 
@@ -432,19 +442,15 @@ void tree_leaves_placement(MMVManip &vmanip, v3f p0, PseudoRandom ps, const Tree
 	MapNode leavesnode = tree_definition.leavesnode;
 	if (ps.range(1, 100) > 100 - tree_definition.leaves2_chance)
 		leavesnode = tree_definition.leaves2node;
-	v3s16 p1 = v3s16(myround(p0.X), myround(p0.Y), myround(p0.Z));
-	if (!vmanip.m_area.contains(p1))
-		return;
-	u32 vi = vmanip.m_area.index(p1);
-	if (!is_air_or_ignore(vmanip.m_data[vi].getContent()))
-		return;
-	if (tree_definition.fruit_chance > 0) {
-		if (ps.range(1, 100) > 100 - tree_definition.fruit_chance)
-			vmanip.m_data[vmanip.m_area.index(p1)] = tree_definition.fruitnode;
-		else
+	if (std::optional<v3s16> p1 = get_placement_node(vmanip, p0)) {
+		if (tree_definition.fruit_chance > 0) {
+			if (ps.range(1, 100) > 100 - tree_definition.fruit_chance)
+				vmanip.m_data[vmanip.m_area.index(p1)] = tree_definition.fruitnode;
+			else
+				vmanip.m_data[vmanip.m_area.index(p1)] = leavesnode;
+		} else if (ps.range(1, 100) > 20) {
 			vmanip.m_data[vmanip.m_area.index(p1)] = leavesnode;
-	} else if (ps.range(1, 100) > 20) {
-		vmanip.m_data[vmanip.m_area.index(p1)] = leavesnode;
+		}
 	}
 }
 
@@ -453,24 +459,16 @@ static void tree_single_leaves_placement(MMVManip &vmanip, v3f p0, PseudoRandom 
 	MapNode leavesnode = tree_definition.leavesnode;
 	if (ps.range(1, 100) > 100 - tree_definition.leaves2_chance)
 		leavesnode = tree_definition.leaves2node;
-	v3s16 p1 = v3s16(myround(p0.X), myround(p0.Y), myround(p0.Z));
-	if (!vmanip.m_area.contains(p1))
-		return;
-	u32 vi = vmanip.m_area.index(p1);
-	if (!is_air_or_ignore(vmanip.m_data[vi].getContent()))
-		return;
-	vmanip.m_data[vmanip.m_area.index(p1)] = leavesnode;
+	if (std::optional<v3s16> p1 = get_placement_node(vmanip, p0)) {
+		vmanip.m_data[vmanip.m_area.index(p1)] = leavesnode;
+	}
 }
 
 static void tree_fruit_placement(MMVManip &vmanip, v3f p0, const TreeDef &tree_definition)
 {
-	v3s16 p1 = v3s16(myround(p0.X), myround(p0.Y), myround(p0.Z));
-	if (!vmanip.m_area.contains(p1))
-		return;
-	u32 vi = vmanip.m_area.index(p1);
-	if (!is_air_or_ignore( vmanip.m_data[vi].getContent()))
-		return;
-	vmanip.m_data[vmanip.m_area.index(p1)] = tree_definition.fruitnode;
+	if (std::optional<v3s16> p1 = get_placement_node(vmanip, p0)) {
+		vmanip.m_data[vmanip.m_area.index(p1)] = tree_definition.fruitnode;
+	}
 }
 
 static void setRotationAxisRadians(core::matrix4 &M, float angle, v3f axis)
