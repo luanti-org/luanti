@@ -436,6 +436,15 @@ int ModApiMainMenu::l_get_content_info(lua_State *L)
 	lua_pushstring(L, spec.textdomain.c_str());
 	lua_setfield(L, -2, "textdomain");
 
+	lua_pushstring(L, spec.version.c_str());
+	lua_setfield(L, -2, "version");
+
+	lua_pushstring(L, spec.license.c_str());
+	lua_setfield(L, -2, "license");
+
+	lua_pushstring(L, spec.website.c_str());
+	lua_setfield(L, -2, "website");
+
 	if (spec.type == "mod") {
 		ModSpec spec;
 		spec.path = path;

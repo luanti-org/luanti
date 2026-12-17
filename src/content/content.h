@@ -32,6 +32,15 @@ struct ContentSpec
 	std::string desc;
 	std::string path;
 	std::string textdomain;
+
+	/// Human-readable version string
+	std::string version;
+
+	/// SPDX license identifier
+	std::string license;
+
+	/// Website URL
+	std::string website;
 };
 
 
