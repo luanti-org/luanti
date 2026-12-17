@@ -383,10 +383,6 @@ void SelfType::MeshExtractor::addPrimitive(
 
 	const auto n_vertices = vertices->size();
 
-	// Excludes the max value for consistency.
-	if (n_vertices >= std::numeric_limits<u16>::max())
-		throw std::runtime_error("too many vertices");
-
 	if (primitive.mode != tiniergltf::MeshPrimitive::Mode::TRIANGLES) {
 		// TODO support other primitive modes. Requires changes outside of this loader:
 		// recalculateNormals() and many other mesh helpers are written
@@ -396,7 +392,7 @@ void SelfType::MeshExtractor::addPrimitive(
 	}
 
 	auto indices = getIndices(primitive, vertices->size());
-	if (indices->getCount() % 3 != 0)
+	if (indices.getCount() % 3 != 0)
 		throw std::runtime_error("index count for triangles not divisible by 3");
 
 	auto *meshbuf = new SSkinMeshBuffer(std::move(*vertices), std::move(indices));
@@ -741,15 +737,15 @@ SkinnedMesh *SelfType::MeshExtractor::load()
 	}
 }
 
-irr_ptr<IndexBuffer> SelfType::MeshExtractor::getIndices(
+IndexVector SelfType::MeshExtractor::getIndices(
 		const tiniergltf::MeshPrimitive &primitive, u32 nVerts) const
 {
 	const auto accessorIdx = primitive.indices;
 	if (!accessorIdx.has_value()) {
-		return IndexBuffer::make_descending(nVerts);
+		return IndexVector::make_descending(nVerts);
 	}
 
-	auto res = make_irr<IndexBuffer>();
+	IndexVector res;
 
 	const auto accessor = ([&]() -> AccessorVariant<u8, u16, u32> {
 		const auto &acc = m_gltf_model.accessors->at(*accessorIdx);
@@ -789,7 +785,7 @@ irr_ptr<IndexBuffer> SelfType::MeshExtractor::getIndices(
 		}
 		if (index >= nVerts)
 			throw std::runtime_error("index out of bounds");
-		res->pushBack(index);
+		res.pushBack(index);
 	}
 
 	return res;

@@ -104,7 +104,7 @@ private:
 			, m_irr_model(SkinnedMesh::SourceFormat::GLTF)
 		{}
 
-		irr_ptr<IndexBuffer> getIndices(
+		IndexVector getIndices(
 				const tiniergltf::MeshPrimitive &primitive,
 				u32 n_verts) const;
 

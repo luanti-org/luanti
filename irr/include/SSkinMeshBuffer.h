@@ -32,11 +32,11 @@ struct SSkinMeshBuffer final : public IMeshBuffer
 	}
 
 	//! Constructor for standard vertices
-	SSkinMeshBuffer(std::vector<video::S3DVertex> &&vertices, irr_ptr<IndexBuffer> &&indices) :
+	SSkinMeshBuffer(std::vector<video::S3DVertex> &&vertices, IndexVector &&indices) :
 			SSkinMeshBuffer()
 	{
 		Vertices_Standard->Data = std::move(vertices);
-		Indices->data = std::move(indices->data);
+		Indices->data = std::move(indices);
 	}
 
 	~SSkinMeshBuffer()

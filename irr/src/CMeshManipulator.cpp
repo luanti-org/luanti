@@ -42,7 +42,7 @@ void CMeshManipulator::recalculateNormals(IMeshBuffer *buffer, bool smooth, bool
 
 	const u32 vtxcnt = buffer->getVertexCount();
 	const u32 idxcnt = buffer->getIndexCount();
-	const auto &idx = *buffer->getIndexBuffer();
+	const auto &idx = buffer->getIndexBuffer()->data;
 
 	if (!smooth) {
 		for (u32 i = 0; i < idxcnt; i += 3) {
@@ -121,8 +121,7 @@ static void copyIndices(const scene::IndexBuffer *src, scene::IndexBuffer *dst)
 	dst->data = src->data;
 }
 
-//! Clones a static IMesh into a modifyable SMesh.
-// not yet 32bit
+/// Clones a static IMesh into a modifiable SMesh.
 SMesh *CMeshManipulator::createMeshCopy(scene::IMesh *mesh) const
 {
 	if (!mesh)

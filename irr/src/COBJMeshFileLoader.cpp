@@ -231,7 +231,7 @@ IAnimatedMesh *COBJMeshFileLoader::createMesh(io::IReadFile *file)
 			}
 
 			// triangulate the face
-			auto &indices = *currMtl->Meshbuffer->Indices;
+			auto &indices = currMtl->Meshbuffer->Indices->data;
 			const int c = faceCorners[0];
 			for (u32 i = 1; i < faceCorners.size() - 1; ++i) {
 				// Add a triangle

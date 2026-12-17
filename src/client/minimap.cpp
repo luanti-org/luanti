@@ -548,7 +548,7 @@ v3f Minimap::getYawVec()
 irr_ptr<scene::SMeshBuffer> Minimap::createMinimapMeshBuffer()
 {
 	auto buf = make_irr<scene::SMeshBuffer>();
-	buf->Indices->data = std::vector<u16>{0, 1, 2, 2, 3, 0};
+	buf->Indices->data = {0, 1, 2, 2, 3, 0};
 	auto &vertices = buf->Vertices->Data;
 	vertices.resize(4);
 	static const video::SColor c(255, 255, 255, 255);

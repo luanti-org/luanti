@@ -3,13 +3,14 @@
 // Copyright (C) 2023 Vitaliy Lobachevskiy
 
 #include "mesh_compare.h"
+#include "IndexBuffer.h"
 #include <algorithm>
 #include <map>
 #include <stdexcept>
 
-static std::vector<Triangle> expandMesh(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices)
+static std::vector<Triangle> expandMesh(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices)
 {
-	const int n_indices = indices.size();
+	const int n_indices = indices.getCount();
 	const int n_triangles = n_indices / 3;
 	if (n_indices % 3)
 		throw std::invalid_argument("got fractional number of triangles");
@@ -17,9 +18,9 @@ static std::vector<Triangle> expandMesh(const std::vector<video::S3DVertex> &ver
 	std::vector<Triangle> ret(n_triangles);
 	for (int i_triangle = 0; i_triangle < n_triangles; i_triangle++) {
 		ret.at(i_triangle) = {
-			vertices.at(indices.at(3 * i_triangle)),
-			vertices.at(indices.at(3 * i_triangle + 1)),
-			vertices.at(indices.at(3 * i_triangle + 2)),
+			vertices.at(indices.get(3 * i_triangle)),
+			vertices.at(indices.get(3 * i_triangle + 1)),
+			vertices.at(indices.get(3 * i_triangle + 2)),
 		};
 	}
 
@@ -35,7 +36,7 @@ static Triangle sortTriangle(Triangle t)
 	throw std::invalid_argument("got bad triangle");
 }
 
-static std::vector<Triangle> canonicalizeMesh(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices)
+static std::vector<Triangle> canonicalizeMesh(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices)
 {
 	std::vector<Triangle> mesh = expandMesh(vertices, indices);
 	for (auto &triangle: mesh)
@@ -44,13 +45,13 @@ static std::vector<Triangle> canonicalizeMesh(const std::vector<video::S3DVertex
 	return mesh;
 }
 
-bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices, const std::vector<Triangle> &expected)
+bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices, const std::vector<Triangle> &expected)
 {
 	auto actual = canonicalizeMesh(vertices, indices);
 	return actual == expected;
 }
 
-bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices, const std::vector<Quad> &expected)
+bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices, const std::vector<Quad> &expected)
 {
 	using QuadRefCount = std::array<int, 4>;
 	struct QuadRef {

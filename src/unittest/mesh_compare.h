@@ -3,6 +3,7 @@
 // Copyright (C) 2023 Vitaliy Lobachevskiy
 
 #pragma once
+#include "IndexBuffer.h"
 #include <array>
 #include <vector>
 #include <irrlichttypes.h>
@@ -21,7 +22,7 @@ using Quad = std::array<video::S3DVertex, 4>;
 /// @param indices Indices of the first mesh. Triangle order doesn’t matter. Vertex order in a triangle only matters for winding.
 /// @param expected The second mesh, in an expanded form. Must be sorted.
 /// @returns Whether the two meshes are equal.
-[[nodiscard]] bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices, const std::vector<Triangle> &expected);
+[[nodiscard]] bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices, const std::vector<Triangle> &expected);
 
 /// Compare two meshes for equality.
 /// @param vertices Vertices of the first mesh. Order doesn’t matter.
@@ -29,4 +30,4 @@ using Quad = std::array<video::S3DVertex, 4>;
 /// @param expected The second mesh, in a quad form.
 /// @returns Whether the two meshes are equal.
 /// @note There are two ways to split a quad into 2 triangles; either is allowed.
-[[nodiscard]] bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const std::vector<u16> &indices, const std::vector<Quad> &expected);
+[[nodiscard]] bool checkMeshEqual(const std::vector<video::S3DVertex> &vertices, const scene::IndexVector &indices, const std::vector<Quad> &expected);

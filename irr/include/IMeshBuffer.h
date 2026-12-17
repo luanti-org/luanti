@@ -115,7 +115,7 @@ public:
 	/** \return Index type of this buffer. */
 	inline video::E_INDEX_TYPE getIndexType() const
 	{
-		return getIndexBuffer()->getIndexType();
+		return getIndexBuffer()->data.getIndexType();
 	}
 
 	//! Get amount of indices in this meshbuffer.
@@ -194,7 +194,7 @@ public:
 	//! Calculate how many geometric primitives are used by this meshbuffer
 	u32 getPrimitiveCount() const
 	{
-		return getIndexBuffer()->getPrimitiveCount(getPrimitiveType());
+		return getIndexBuffer()->data.getPrimitiveCount(getPrimitiveType());
 	}
 
 	//! Calculate size of vertices and indices in memory

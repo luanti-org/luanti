@@ -3,7 +3,9 @@
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 
 #include "IndexBuffer.h"
+#include "irr_types.h"
 
+#include <algorithm>
 #include <numeric>
 #include <stdexcept>
 
@@ -18,32 +20,37 @@ static std::vector<T> iota_descending(T n)
 namespace scene
 {
 
-irr_ptr<IndexBuffer> IndexBuffer::make_descending(u32 n)
+IndexVector::IndexVector(std::initializer_list<u32> indices)
 {
-	auto res = make_irr<IndexBuffer>();
-	if (n <= U16_MAX) {
-		res->data = iota_descending<u16>(n);
+	if (std::all_of(indices.begin(), indices.end(), [](u32 i) { return i < U16_MAX; })) {
+		data = std::vector<u16>(indices.begin(), indices.end());
 	} else {
-		res->data = iota_descending<u32>(n);
+		data = std::vector<u32>(indices);
 	}
-	return res;
 }
 
-const void *IndexBuffer::getData() const
+IndexVector IndexVector::make_descending(u32 n)
+{
+	if (n <= U16_MAX)
+		return IndexVector(iota_descending<u16>(n));
+	return IndexVector(iota_descending<u32>(n));
+}
+
+const void *IndexVector::getData() const
 {
 	return std::visit([](const auto &vec) {
 		return static_cast<const void *>(vec.data());
 	}, data);
 }
 
-void *IndexBuffer::getData()
+void *IndexVector::getData()
 {
 	return std::visit([](auto &vec) {
 		return static_cast<void *>(vec.data());
 	}, data);
 }
 
-u32 IndexBuffer::getElementSize() const
+u32 IndexVector::getElementSize() const
 {
 	if (std::holds_alternative<std::vector<u16>>(data))
 		return sizeof(u16);
@@ -52,14 +59,14 @@ u32 IndexBuffer::getElementSize() const
 	IRR_CODE_UNREACHABLE();
 }
 
-u32 IndexBuffer::getCount() const
+u32 IndexVector::getCount() const
 {
 	return std::visit([](const auto &vec) {
 		return static_cast<u32>(vec.size());
 	}, data);
 }
 
-video::E_INDEX_TYPE IndexBuffer::getIndexType() const
+video::E_INDEX_TYPE IndexVector::getIndexType() const
 {
 	if (std::holds_alternative<std::vector<u16>>(data))
 		return video::EIT_16BIT;
@@ -68,14 +75,14 @@ video::E_INDEX_TYPE IndexBuffer::getIndexType() const
 	IRR_CODE_UNREACHABLE();
 }
 
-u32 IndexBuffer::get(u32 i) const
+u32 IndexVector::get(u32 i) const
 {
 	return std::visit([i](const auto &vec) {
 		return static_cast<u32>(vec[i]);
 	}, data);
 }
 
-void IndexBuffer::reserve(u32 cap, u32 n_verts)
+void IndexVector::reserve(u32 cap, u32 n_verts)
 {
 	const auto *vec_16 = std::get_if<std::vector<u16>>(&data);
 	if (vec_16 && n_verts >= U16_MAX) {
@@ -90,7 +97,14 @@ void IndexBuffer::reserve(u32 cap, u32 n_verts)
 	}
 }
 
-void IndexBuffer::pushBack(u32 index)
+void IndexVector::resize(u32 size)
+{
+	std::visit([&](auto &vec) {
+		vec.resize(size);
+	}, data);
+}
+
+void IndexVector::pushBack(u32 index)
 {
 	if (auto *vec_16 = std::get_if<std::vector<u16>>(&data)) {
 		// Note: < instead of <= to be safe
@@ -111,7 +125,7 @@ static u32 ckd_sub(u32 lhs, u32 rhs)
 	return lhs - rhs;
 }
 
-u32 IndexBuffer::getPrimitiveCount(E_PRIMITIVE_TYPE primitiveType) const
+u32 IndexVector::getPrimitiveCount(E_PRIMITIVE_TYPE primitiveType) const
 {
 	const u32 indexCount = getCount();
 	switch (primitiveType) {

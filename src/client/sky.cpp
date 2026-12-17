@@ -798,7 +798,7 @@ void Sky::setMoonTexture(const std::string &moon_texture,
 	}
 }
 
-void Sky::setStarCount(u16 star_count)
+void Sky::setStarCount(u32 star_count)
 {
 	// Allow force updating star count at game init.
 	if (m_star_params.count != star_count || m_first_update) {
@@ -819,24 +819,21 @@ void Sky::setStarSeed(u64 star_seed)
 void Sky::updateStars()
 {
 	m_stars.reset(new scene::SMeshBuffer());
-	// Stupid IrrLicht doesn’t allow non-indexed rendering, and indexed quad
-	// rendering is slow due to lack of hardware support. So as indices are
-	// 16-bit and there are 4 vertices per star... the limit is 2^16/4 = 0x4000.
-	// That should be well enough actually.
-	// NOTE: If you change this number, change the documentation of
-	// set_stars in doc/lua_api.md as well!
-	if (m_star_params.count > 0x4000) {
-		warningstream << "Requested " << m_star_params.count << " stars but " << 0x4000 << " is the max\n";
-		m_star_params.count = 0x4000;
+	// Reasonable limit, must comfortably fit u32 indices at 4 vertices per star.
+	// NOTE: must match docs of set_stars() in doc/lua_api.md!
+	constexpr u32 MAX_STARS = 1u << 20;
+	if (m_star_params.count > MAX_STARS) {
+		warningstream << "Requested " << m_star_params.count << " stars but " << MAX_STARS << " is the max\n";
+		m_star_params.count = MAX_STARS;
 	}
 	auto &vertices = m_stars->Vertices->Data;
-	auto &indices = *m_stars->Indices;
+	auto &indices = m_stars->Indices->data;
 	vertices.reserve(4 * m_star_params.count);
 
 	u64 star_seed = m_star_params.star_seed == 0 ? m_seed : m_star_params.star_seed;
 	PcgRandom rgen(star_seed);
 	float d = (0.006 / 2) * m_star_params.scale;
-	for (u16 i = 0; i < m_star_params.count; i++) {
+	for (u32 i = 0; i < m_star_params.count; i++) {
 		v3f r = v3f(
 			rgen.range(-10000, 10000),
 			rgen.range(-10000, 10000),
@@ -853,7 +850,7 @@ void Sky::updateStars()
 		vertices.push_back(video::S3DVertex(p2, {}, {}, {}));
 		vertices.push_back(video::S3DVertex(p3, {}, {}, {}));
 	}
-	for (u16 i = 0; i < m_star_params.count; i++) {
+	for (u32 i = 0; i < m_star_params.count; i++) {
 		u32 quad_idxs[6] = {0, 1, 2, 2, 3, 0};
 		indices.append(&quad_idxs[0], &quad_idxs[6], i * 4);
 	}

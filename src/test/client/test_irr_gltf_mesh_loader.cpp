@@ -84,7 +84,7 @@ SECTION("minimal triangle") {
 
 	SECTION("vertex indices are correct") {
 		REQUIRE(mesh->getMeshBuffer(0)->getIndexCount() == 3);
-		const auto &indices = *mesh->getMeshBuffer(0)->getIndexBuffer();
+		const auto &indices = mesh->getMeshBuffer(0)->getIndexBuffer()->data;
 		CHECK(indices.get(0) == 2);
 		CHECK(indices.get(1) == 1);
 		CHECK(indices.get(2) == 0);
@@ -124,7 +124,7 @@ SECTION("blender cube") {
 
 	SECTION("vertex indices are correct") {
 		REQUIRE(meshbuf->getIndexCount() == 36);
-		const auto &indices = *meshbuf->getIndexBuffer();
+		const auto &indices = meshbuf->getIndexBuffer()->data;
 		CHECK(indices.get(0) == 16);
 		CHECK(indices.get(1) == 5);
 		CHECK(indices.get(2) == 22);
@@ -251,7 +251,7 @@ SECTION("snow man") {
 	SECTION("vertex indices are correct for all buffers") {
 		{
 			REQUIRE(mesh->getMeshBuffer(0)->getIndexCount() == 36);
-			const auto &indices = *mesh->getMeshBuffer(0)->getIndexBuffer();
+			const auto &indices = mesh->getMeshBuffer(0)->getIndexBuffer()->data;
 			CHECK(indices.get(0) == 23);
 			CHECK(indices.get(1) == 21);
 			CHECK(indices.get(2) == 22);
@@ -259,7 +259,7 @@ SECTION("snow man") {
 		}
 		{
 			REQUIRE(mesh->getMeshBuffer(1)->getIndexCount() == 36);
-			const auto &indices = *mesh->getMeshBuffer(1)->getIndexBuffer();
+			const auto &indices = mesh->getMeshBuffer(1)->getIndexBuffer()->data;
 			CHECK(indices.get(10) == 16);
 			CHECK(indices.get(11) == 18);
 			CHECK(indices.get(15) == 13);
@@ -267,7 +267,7 @@ SECTION("snow man") {
 		}
 		{
 			REQUIRE(mesh->getMeshBuffer(2)->getIndexCount() == 36);
-			const auto &indices = *mesh->getMeshBuffer(2)->getIndexBuffer();
+			const auto &indices = mesh->getMeshBuffer(2)->getIndexBuffer()->data;
 			CHECK(indices.get(26) == 6);
 			CHECK(indices.get(27) == 5);
 			CHECK(indices.get(29) == 6);

@@ -298,7 +298,7 @@ bool B3DMeshReader::readChunkMESH(SkinnedMesh::SJoint *inJoint)
 
 			if (!NormalsInFile) {
 
-				auto &indices = *meshBuffer->Indices;
+				auto &indices = meshBuffer->Indices->data;
 				for (u32 i = 0; i < indices.getCount(); i += 3) {
 					u32 i0 = indices.get(i + 0);
 					u32 i1 = indices.get(i + 1);
@@ -538,9 +538,9 @@ bool B3DMeshReader::readChunkTRIS(scene::SSkinMeshBuffer *meshBuffer, u32 meshBu
 			}
 		}
 
-		meshBuffer->Indices->pushBack(AnimatedVertices_VertexID[vertex_id[0]]);
-		meshBuffer->Indices->pushBack(AnimatedVertices_VertexID[vertex_id[1]]);
-		meshBuffer->Indices->pushBack(AnimatedVertices_VertexID[vertex_id[2]]);
+		meshBuffer->Indices->data.pushBack(AnimatedVertices_VertexID[vertex_id[0]]);
+		meshBuffer->Indices->data.pushBack(AnimatedVertices_VertexID[vertex_id[1]]);
+		meshBuffer->Indices->data.pushBack(AnimatedVertices_VertexID[vertex_id[2]]);
 	}
 
 	B3dStack.erase(B3dStack.size() - 1);

@@ -4,35 +4,45 @@
 
 #pragma once
 
-#include "irr_ptr.h"
 #include "irr_types.h"
 #include "IReferenceCounted.h"
 #include "EPrimitiveTypes.h"
 #include "SVertexIndex.h"
 #include "HWBuffer.h"
 #include <algorithm>
+#include <cassert>
 #include <vector>
 #include <variant>
+#include <initializer_list>
 
 namespace scene
 {
 
-/// Buffer for storing indices, upgrades itself to 32-bit if necessary.
-/// A 16-bit buffer is guaranteed to hold values < U16_MAX.
-struct IndexBuffer : public virtual IReferenceCounted, public HWBuffer
+/// Variant of vectors for indices, upgrades itself to 32-bit if necessary.
+/// 16-bit storage is guaranteed to hold values < U16_MAX.
+struct IndexVector
 {
-	/// Generate an index buffer with indices n-1, n-2, ..., 1, 0
-	static irr_ptr<IndexBuffer> make_descending(u32 n);
+	IndexVector() = default;
 
-	HWBuffer::Type getBufferType() const override
-	{ return HWBuffer::Type::INDEX; }
+	IndexVector(std::initializer_list<u32> indices);
 
-	const void *getData() const override;
+	/// Note: The caller must ensure that all indices are < U16_MAX
+	explicit IndexVector(std::vector<u16> &&indices) : data(std::move(indices)) {}
+
+	explicit IndexVector(std::vector<u32> &&indices) : data(std::move(indices)) {}
+
+	/// Generate indices n-1, n-2, ..., 1, 0
+	static IndexVector make_descending(u32 n);
+
+	/// Pointer to the indices, which are u16 or u32 depending on getIndexType()
+	const void *getData() const;
 	void *getData();
 
-	u32 getElementSize() const override;
+	/// Size of one index in bytes
+	u32 getElementSize() const;
 
-	u32 getCount() const override;
+	/// Number of indices
+	u32 getCount() const;
 
 	bool empty() const { return getCount() == 0; }
 
@@ -44,7 +54,10 @@ struct IndexBuffer : public virtual IReferenceCounted, public HWBuffer
 	/// Reserve space for up to `cap` many indices for vertices up to n_verts
 	void reserve(u32 cap, u32 n_verts = 0);
 
-	/// Add an index, upgrading the buffer to 32-bit if necessary
+	/// Resize to given size (pads with zeroes if growing)
+	void resize(u32 size);
+
+	/// Add an index, upgrading to 32-bit if necessary
 	void pushBack(u32 index);
 
 	/// Append all indices in the range [it, last), adding an offset to each index.
@@ -53,8 +66,9 @@ struct IndexBuffer : public virtual IReferenceCounted, public HWBuffer
 	{
 		const u32 n_old = getCount();
 		if (auto *vec_16 = std::get_if<std::vector<u16>>(&data)) {
-			if (std::all_of(first, last, [&](u16 index) { return index < U16_MAX - offset; })) {
-				// all indices will fit into 16-bit, even after offsetting
+			const auto fits_u16 = offset < U16_MAX &&
+					std::all_of(first, last, [&](auto index) { return index < U16_MAX - offset; });
+			if (fits_u16) {
 				vec_16->insert(vec_16->end(), first, last);
 			} else {
 				std::vector<u32> vec_32;
@@ -76,17 +90,44 @@ struct IndexBuffer : public virtual IReferenceCounted, public HWBuffer
 		}
 	}
 
-	void append(const IndexBuffer &ibuf, u32 offset = 0)
+	/// Append all indices of `other`, adding an offset to each index.
+	void append(const IndexVector &other, u32 offset = 0)
 	{
+		assert(&other != this);
 		std::visit([&](auto &vec) {
 			append(vec.begin(), vec.end(), offset);
-		}, ibuf.data);
+		}, other.data);
 	}
 
 	/// Calculate how many geometric primitives would be drawn
 	u32 getPrimitiveCount(E_PRIMITIVE_TYPE primitiveType) const;
 
 	std::variant<std::vector<u16>, std::vector<u32>> data;
+};
+
+/// Index buffer that can be uploaded to the GPU by the driver.
+struct IndexBuffer final : public virtual IReferenceCounted, public HWBuffer
+{
+	IndexBuffer() = default;
+
+	explicit IndexBuffer(IndexVector &&indices) : data(std::move(indices)) {}
+
+	HWBuffer::Type getBufferType() const override
+	{ return HWBuffer::Type::INDEX; }
+
+	const void *getData() const override
+	{ return data.getData(); }
+
+	u32 getElementSize() const override
+	{ return data.getElementSize(); }
+
+	u32 getCount() const override
+	{ return data.getCount(); }
+
+	video::E_INDEX_TYPE getIndexType() const
+	{ return data.getIndexType(); }
+
+	IndexVector data;
 };
 
 } // end namespace scene

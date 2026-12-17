@@ -112,7 +112,7 @@ Hud::Hud(Client *client, LocalPlayer *player,
 	m_rotation_mesh_buffer.reset(new scene::SMeshBuffer());
 	auto *b = m_rotation_mesh_buffer.get();
 
-	b->Indices->data = std::vector<u16>{0, 1, 2, 2, 3, 0};
+	b->Indices->data = {0, 1, 2, 2, 3, 0};
 
 	video::SColor white(255, 255, 255, 255);
 	v3f normal(0.f, 0.f, 1.f);

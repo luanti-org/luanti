@@ -556,7 +556,7 @@ void SkinnedMesh::convertMeshToTangents()
 
 			const s32 idxCnt = LocalBuffers[b]->getIndexCount();
 
-			const auto &idx = *LocalBuffers[b]->getIndexBuffer();
+			const auto &idx = LocalBuffers[b]->getIndexBuffer()->data;
 			video::S3DVertexTangents *v =
 					(video::S3DVertexTangents *)LocalBuffers[b]->getVertices();
 

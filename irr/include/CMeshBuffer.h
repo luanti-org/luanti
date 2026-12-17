@@ -97,15 +97,27 @@ public:
 	{
 		const u32 vertexCount = getVertexCount();
 		appendVertices(vertices, numVertices);
-		Indices->append(indices, indices + numIndices, vertexCount);
+		Indices->data.append(indices, indices + numIndices, vertexCount);
 	}
 
 	//! Append the vertices and indices to the current buffer
-	void append(const void *const vertices, u32 numVertices, const IndexBuffer &indices)
+	void append(const void *const vertices, u32 numVertices, const IndexVector &indices)
 	{
 		const u32 vertexCount = getVertexCount();
 		appendVertices(vertices, numVertices);
-		Indices->append(indices, vertexCount);
+		Indices->data.append(indices, vertexCount);
+	}
+
+	//! Append the vertices and indices to the current buffer
+	/** If this buffer is still empty, the index storage is taken over without a copy. */
+	void append(const void *const vertices, u32 numVertices, IndexVector &&indices)
+	{
+		const u32 vertexCount = getVertexCount();
+		appendVertices(vertices, numVertices);
+		if (vertexCount == 0 && Indices->data.empty())
+			Indices->data = std::move(indices);
+		else
+			Indices->data.append(indices, vertexCount);
 	}
 
 	//! Describe what kind of primitive geometry is used by the meshbuffer

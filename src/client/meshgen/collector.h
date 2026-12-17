@@ -15,7 +15,7 @@
 struct PreMeshBuffer
 {
 	TileLayer layer;
-	scene::IndexBuffer indices;
+	scene::IndexVector indices;
 	std::vector<video::S3DVertex> vertices;
 
 	PreMeshBuffer() = default;
@@ -60,7 +60,7 @@ struct MeshCollector
 
 	void append(const TileSpec &material,
 			const video::S3DVertex *vertices, u32 numVertices,
-			const scene::IndexBuffer &indices);
+			const scene::IndexVector &indices);
 
 	void append(const TileLayer &material,
 			const video::S3DVertex *vertices, u32 numVertices,

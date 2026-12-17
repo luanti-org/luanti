@@ -20,7 +20,7 @@ CBillboardSceneNode::CBillboardSceneNode(ISceneNode *parent, ISceneManager *mgr,
 {
 	setSize(size);
 
-	Buffer->Indices->data = std::vector<u16>{0, 2, 1, 0, 3, 2};
+	Buffer->Indices->data = {0, 2, 1, 0, 3, 2};
 
 	auto &Vertices = Buffer->Vertices->Data;
 	Vertices.resize(4);

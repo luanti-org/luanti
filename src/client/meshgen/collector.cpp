@@ -3,7 +3,6 @@
 // Copyright (C) 2018 numzero, Lobachevskiy Vitaliy <numzer0@yandex.ru>
 
 #include "collector.h"
-#include <cassert>
 
 void PreMeshBuffer::append(const PreMeshBuffer &other)
 {
@@ -24,7 +23,7 @@ void MeshCollector::append(const TileSpec &tile, const video::S3DVertex *vertice
 }
 
 void MeshCollector::append(const TileSpec &tile, const video::S3DVertex *vertices,
-		u32 numVertices, const scene::IndexBuffer &indices)
+		u32 numVertices, const scene::IndexVector &indices)
 {
 	std::visit([&](const auto &vec) {
 		for (int layernum = 0; layernum < MAX_TILE_LAYERS; layernum++) {
@@ -51,7 +50,6 @@ void MeshCollector::appendLayer(const TileLayer &layer, const video::S3DVertex *
 	const u16 aux = layer.texture_layer_idx;
 
 	u32 vertex_count = p.vertices.size();
-	assert(vertex_count + numVertices <= U16_MAX);
 	for (u32 i = 0; i < numVertices; i++) {
 		p.vertices.emplace_back(vertices[i].Pos + offset, vertices[i].Normal,
 				vertices[i].Color, vertices[i].TCoords, aux);

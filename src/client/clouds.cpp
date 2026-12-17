@@ -332,13 +332,21 @@ void Clouds::updateMesh()
 	}
 	mb->setDirty(scene::EBT_VERTEX);
 
-	mb->Indices->data = {};
 	const u32 quad_count = mb->getVertexCount() / 4;
-	for (u32 k = 0; k < quad_count; ++k) {
-		u32 quad_idxs[6] = {0, 1, 2, 2, 3, 0};
-		mb->Indices->append(&quad_idxs[0], &quad_idxs[6], 4 * k);
+	const u32 index_count = quad_count * 6;
+	// rewrite index array as needed
+	if (mb->getIndexCount() > index_count) {
+		mb->Indices->data.resize(index_count);
+		mb->setDirty(scene::EBT_INDEX);
+	} else if (mb->getIndexCount() < index_count) {
+		const u32 start = mb->getIndexCount() / 6;
+		assert(start * 6 == mb->getIndexCount());
+		for (u32 k = start; k < quad_count; k++) {
+			u32 quad_idxs[6] = {0, 1, 2, 2, 3, 0};
+			mb->Indices->data.append(&quad_idxs[0], &quad_idxs[6], 4 * k);
+		}
+		mb->setDirty(scene::EBT_INDEX);
 	}
-	mb->setDirty(scene::EBT_INDEX);
 
 	tracestream << "Cloud::updateMesh(): " << mb->getVertexCount() << " vertices"
 		<< std::endl;
