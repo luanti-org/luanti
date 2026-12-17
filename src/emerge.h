@@ -4,13 +4,17 @@
 
 #pragma once
 
-#include <unordered_map>
+#include <condition_variable>
 #include <mutex>
-#include "network/networkprotocol.h"
+#include <set>
+#include <unordered_map>
+#include <vector>
+#include "aabbox3d.h"
 #include "irr_v3d.h"
-#include "util/metricsbackend.h"
-#include "mapgen/mapgen.h" // for MapgenParams
 #include "map.h"
+#include "mapgen/mapgen.h" // for MapgenParams
+#include "network/networkprotocol.h"
+#include "util/metricsbackend.h"
 
 #define BLOCK_EMERGE_ALLOW_GEN   (1 << 0)
 #define BLOCK_EMERGE_FORCE_QUEUE (1 << 1)
@@ -206,6 +210,57 @@ private:
 	std::mutex m_queue_mutex;
 	std::unordered_map<v3s16, BlockEmergeData> m_blocks_enqueued;
 	std::unordered_map<session_t, u32> m_peer_queue_count;
+
+	std::mutex m_gen_lock_mutex;
+	std::condition_variable m_gen_lock_cv;
+	bool m_gen_stopping = false;
+	std::set<v3s16> m_active_chunks;
+	std::vector<core::aabbox3d<s16>> m_border_lock_regions;
+
+	bool acquireActiveChunk(v3s16 bpmin);
+	void releaseActiveChunk(v3s16 bpmin);
+	bool acquireBorderLock(const core::aabbox3d<s16> &region);
+	void releaseBorderLock(const core::aabbox3d<s16> &region);
+
+	class ActiveChunkGuard {
+	public:
+		ActiveChunkGuard(EmergeManager *emerge, v3s16 bpmin) :
+			m_emerge(emerge), m_bpmin(bpmin)
+		{
+			m_acquired = m_emerge->acquireActiveChunk(m_bpmin);
+		}
+		~ActiveChunkGuard()
+		{
+			if (m_acquired)
+				m_emerge->releaseActiveChunk(m_bpmin);
+		}
+		DISABLE_CLASS_COPY(ActiveChunkGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		v3s16 m_bpmin;
+		bool m_acquired = false;
+	};
+
+	class BorderLockGuard {
+	public:
+		BorderLockGuard(EmergeManager *emerge, const core::aabbox3d<s16> &region) :
+			m_emerge(emerge), m_region(region)
+		{
+			m_acquired = m_emerge->acquireBorderLock(m_region);
+		}
+		~BorderLockGuard()
+		{
+			if (m_acquired)
+				m_emerge->releaseBorderLock(m_region);
+		}
+		DISABLE_CLASS_COPY(BorderLockGuard);
+		bool acquired() const { return m_acquired; }
+	private:
+		EmergeManager *m_emerge;
+		core::aabbox3d<s16> m_region;
+		bool m_acquired = false;
+	};
 
 	u32 m_qlimit_total;
 	u32 m_qlimit_diskonly;
