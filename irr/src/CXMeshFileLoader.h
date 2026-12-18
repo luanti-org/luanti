@@ -46,16 +46,22 @@ private:
 		u32 MaxSkinWeightsPerFace = 0;
 		u32 BoneCount = 0;
 
-		core::array<u16> IndexCountPerFace; // default 3, but could be more
+		/// Count of indices and materials (optional) per face (similar to OpenGL Primitives).
+		/// See Direct3D9 documentation on 'template MeshFace' and 'template Mesh'.
+		/// Value is often 3 (-> triangle), but can be more (-> polygon).
+		core::array<u16> IndexCountPerFace;
 
+		/// One buffer for each `video::SMaterial` in `Materials`
 		std::vector<irr_ptr<scene::SSkinMeshBuffer>> Buffers;
 
 		core::array<video::S3DVertex> Vertices;
 		core::array<core::vector2df> TCoords2;
 
+		/// Triplets (batches of 3) indices for each triangle, index in `Vertices`.
 		core::array<u32> Indices;
 
-		core::array<u32> FaceMaterialIndices; // index of material for each face
+		/// Index for `Materials` for each triangle. Size: `Indices.size() / 3`
+		core::array<u32> FaceMaterialIndices;
 
 		core::array<video::SMaterial> Materials; // material array
 

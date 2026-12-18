@@ -128,43 +128,57 @@ bool CXMeshReader::load(io::IReadFile *file)
 			}
 		}
 
-		core::array<u32> verticesLinkIndex;
-		core::array<s16> verticesLinkBuffer;
-		verticesLinkBuffer.set_used(mesh->Vertices.size());
-
-		// init with 0
-		for (i = 0; i < mesh->Vertices.size(); ++i) {
-			// watch out for vertices which are not part of the mesh
-			// they will keep the -1 and can lead to out-of-bounds access
-			verticesLinkBuffer[i] = -1;
-		}
+		/// Constant for unassigned `verticesLinkBuffer` entries.
+		constexpr u16 VERT_BUF_UNSET = UINT16_MAX;
+		/// To ensure that each vertex has exactly one material (=buffer).
+		/// The value is the index in `mesh->Buffer` or `VERT_BUF_UNSET` if unassigned.
+		std::vector<u16> verticesLinkBuffer(mesh->Vertices.size(), VERT_BUF_UNSET);
 
 		bool warned = false;
 		// store meshbuffer number per vertex
 		for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
+			const auto mat_index = mesh->FaceMaterialIndices[i];
+			assert(mat_index <= mesh->Materials.size());
+			// ^ Ensured by `parseDataObjectMeshMaterialList`
+
 			for (u32 id = i * 3 + 0; id <= i * 3 + 2; ++id) {
-				if ((verticesLinkBuffer[mesh->Indices[id]] != -1) && (verticesLinkBuffer[mesh->Indices[id]] != (s16)mesh->FaceMaterialIndices[i])) {
+				u32 &vert_i = mesh->Indices[id];
+				auto mat_i_ck = verticesLinkBuffer[vert_i];
+				if (mat_i_ck == VERT_BUF_UNSET) {
+					// Vertex not seen before -> assign material index.
+					verticesLinkBuffer[vert_i] = mat_index;
+				} else if (mat_i_ck != (u16)mat_index) {
 					if (!warned) {
 						os::Printer::log("X loader", "Duplicated vertex, animation might be corrupted.", ELL_WARNING);
 						warned = true;
 					}
-					const u32 tmp = mesh->Vertices.size();
-					mesh->Vertices.push_back(mesh->Vertices[mesh->Indices[id]]);
-					mesh->Indices[id] = tmp;
-					verticesLinkBuffer.set_used(mesh->Vertices.size());
+					// Copy (duplicate) to back
+					mesh->Vertices.push_back(mesh->Vertices[vert_i]);
+					vert_i = mesh->Vertices.size() - 1;
+					verticesLinkBuffer.push_back(mat_index);
 				}
-				verticesLinkBuffer[mesh->Indices[id]] = mesh->FaceMaterialIndices[i];
 			}
 		}
 
+		assert(mesh->Vertices.size() == verticesLinkBuffer.size());
+		assert(mesh->Vertices.size() >= mesh->FaceMaterialIndices.size());
+
+		/// Constant for unassigned `verticesLinkIndex` entries.
+		constexpr u32 INDEX_BUF_UNSET = UINT32_MAX;
+		/// Ensure we have exactly one index per vertex (due to triangulation).
+		/// The value is the index in `mesh->Vertices` or `INDEX_BUF_UNSET` if unassigned.
+		std::vector<u32> verticesLinkIndex;
+
 		if (mesh->FaceMaterialIndices.size() != 0) {
 			// store vertices in buffers and remember relation in verticesLinkIndex
-			u32 *vCountArray = new u32[mesh->Buffers.size()];
-			memset(vCountArray, 0, mesh->Buffers.size() * sizeof(u32));
+			std::vector<u32> vCountArray(mesh->Buffers.size(), 0);
 			// count vertices in each buffer and reallocate
 			for (i = 0; i < mesh->Vertices.size(); ++i) {
-				if (verticesLinkBuffer[i] != -1)
-					++vCountArray[verticesLinkBuffer[i]];
+				auto buf_i = verticesLinkBuffer[i];
+				if (buf_i == VERT_BUF_UNSET)
+					continue;
+
+				++vCountArray[buf_i];
 			}
 			if (mesh->TCoords2.size()) {
 				for (i = 0; i != mesh->Buffers.size(); ++i) {
@@ -176,11 +190,11 @@ bool CXMeshReader::load(io::IReadFile *file)
 					mesh->Buffers[i]->Vertices_Standard->Data.reserve(vCountArray[i]);
 			}
 
-			verticesLinkIndex.set_used(mesh->Vertices.size());
+			verticesLinkIndex.resize(mesh->Vertices.size(), INDEX_BUF_UNSET);
 			// actually store vertices
 			for (i = 0; i < mesh->Vertices.size(); ++i) {
 				// if a vertex is missing for some reason, just skip it
-				if (verticesLinkBuffer[i] == -1)
+				if (verticesLinkBuffer[i] == VERT_BUF_UNSET)
 					continue;
 				scene::SSkinMeshBuffer *buffer = mesh->Buffers[verticesLinkBuffer[i]].get();
 
@@ -197,12 +211,13 @@ bool CXMeshReader::load(io::IReadFile *file)
 			}
 
 			// count indices per buffer and reallocate
-			memset(vCountArray, 0, mesh->Buffers.size() * sizeof(u32));
+			vCountArray.clear();
+			vCountArray.resize(mesh->Buffers.size(), 0);
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i)
 				++vCountArray[mesh->FaceMaterialIndices[i]];
 			for (i = 0; i != mesh->Buffers.size(); ++i)
 				mesh->Buffers[i]->Indices->Data.reserve(vCountArray[i]);
-			delete[] vCountArray;
+
 			// create indices per buffer
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
 				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]].get();
@@ -219,14 +234,18 @@ bool CXMeshReader::load(io::IReadFile *file)
 				os::Printer::log("X loader: Weight id out of range", ELL_WARNING);
 				continue;
 			}
-			assert(id < verticesLinkBuffer.size());
+			u32 vert_id = verticesLinkIndex[id];
+			if (vert_id == INDEX_BUF_UNSET) {
+				os::Printer::log("X loader: Missing index for vertex", ELL_WARNING);
+				continue;
+			}
 
+			assert(id < verticesLinkBuffer.size());
 			u64 buf_id = verticesLinkBuffer[id] + bufferOffset;
-			if (buf_id > UINT16_MAX) {
+			if (buf_id >= UINT16_MAX) {
 				os::Printer::log("X loader: Buffer ID out of range", ELL_WARNING);
 				continue;
 			}
-			u32 vert_id = verticesLinkIndex[id];
 			auto *joint = AnimatedMesh.getJoints()[weight.joint_id];
 			AnimatedMesh.addWeight(joint, (u16)buf_id, vert_id, weight.strength);
 		}
@@ -511,6 +530,7 @@ bool CXMeshReader::parseDataObjectMesh(SXMesh &mesh)
 	os::Printer::log("CXFileReader: Reading mesh", name.c_str(), ELL_DEBUG);
 #endif
 
+	// https://learn.microsoft.com/en-us/windows/win32/direct3d9/mesh
 	// read vertex count
 	const u32 nVertices = readInt();
 
@@ -540,8 +560,8 @@ bool CXMeshReader::parseDataObjectMesh(SXMesh &mesh)
 	core::array<u32> polygonfaces;
 	u32 currentIndex = 0;
 
-	for (u32 k = 0; k < nFaces; ++k) {
-		const u32 fcnt = readInt();
+	for (u32 k = 0; k < nFaces; ++k) { // for each 'MeshFace'
+		const u32 fcnt = readInt(); // 'nFaceVertexIndices'
 
 		if (fcnt != 3) {
 			if (fcnt < 3) {
@@ -565,6 +585,7 @@ bool CXMeshReader::parseDataObjectMesh(SXMesh &mesh)
 			for (u32 f = 0; f < fcnt; ++f)
 				polygonfaces[f] = readInt();
 
+			// Unwind, similar to GL_TRIANGLE_STRIP --> GL_TRIANGLES
 			for (u32 jk = 0; jk < triangles; ++jk) {
 				mesh.Indices[currentIndex++] = polygonfaces[0];
 				mesh.Indices[currentIndex++] = polygonfaces[jk + 1];
@@ -1004,6 +1025,7 @@ bool CXMeshReader::parseDataObjectMeshNormals(SXMesh &mesh)
 			for (u32 h = 0; h < fcnt; ++h)
 				polygonfaces[h] = readInt();
 
+			// Unwind, similar to GL_TRIANGLE_STRIP --> GL_TRIANGLES
 			for (u32 jk = 0; jk < triangles; ++jk) {
 				set_normal(polygonfaces[0]);
 				set_normal(polygonfaces[jk + 1]);
