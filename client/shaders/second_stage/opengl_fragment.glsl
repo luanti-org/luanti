@@ -65,15 +65,13 @@ highp vec3 uncharted2Tonemap(highp vec3 x)
 
 vec4 applyToneMapping(vec4 color)
 {
-	color = vec4(pow(color.rgb, vec3(2.2)), color.a);
-	const float gamma = 1.6;
 	const float exposureBias = 5.5;
 	color.rgb = uncharted2Tonemap(exposureBias * color.rgb);
 	// Precalculated white_scale from
 	//vec3 whiteScale = 1.0 / uncharted2Tonemap(vec3(W));
 	vec3 whiteScale = vec3(1.036015346);
 	color.rgb *= whiteScale;
-	return vec4(pow(color.rgb, vec3(1.0 / gamma)), color.a);
+	return color;
 }
 #endif
 
@@ -129,8 +127,25 @@ void main(void)
 	color = applyBloom(color, uv);
 #endif
 
+	// Clamp negative values only: pow() would produce NaNs below. With tone
+	// mapping the upper bound must stay open so values above 1.0 (e.g. after
+	// exposure boosting) reach the filmic curve and are compressed instead
+	// of being hard-clipped before it.
+	color.rgb = max(color.rgb, vec3(0.));
 
-	color.rgb = clamp(color.rgb, vec3(0.), vec3(1.));
+#ifdef ENABLE_BLOOM_DEBUG
+	if (uv.x > 0.5 || uv.y > 0.5)
+#endif
+	{
+#if ENABLE_TONE_MAPPING
+		// Tone mapping operates on linear HDR colors, before any clamping
+		// or display encoding.
+		color = applyToneMapping(color);
+#else
+		// Clip to LDR [0,1] without tone mapping
+		color.rgb = min(color.rgb, vec3(1.));
+#endif
+	}
 
 	// return to sRGB colorspace (approximate)
 	color.rgb = pow(color.rgb, vec3(1.0 / 2.2));
@@ -139,10 +154,6 @@ void main(void)
 	if (uv.x > 0.5 || uv.y > 0.5)
 #endif
 	{
-#if ENABLE_TONE_MAPPING
-		color = applyToneMapping(color);
-#endif
-
 		color.rgb = applySaturation(color.rgb, saturation);
 	}
 
