@@ -611,7 +611,7 @@ int ModApiItem::l_register_item_raw(lua_State *L)
 			return 0;
 
 		ContentFeatures f;
-		read_content_features(L, f, table);
+		read_content_features(L, f, table, ndef);
 		// This would break everything
 		if (f.name.empty())
 			throw LuaError("Cannot register node with empty name");

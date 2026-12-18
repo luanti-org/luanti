@@ -296,6 +296,7 @@ void NodeVisuals::updateTextures(ContentFeatures &f, ITextureSource *tsrc,
 	switch (drawtype) {
 	case NDT_LIQUID:
 	case NDT_FLOWINGLIQUID:
+	case NDT_SUNKEN:
 		if (!tsettings.translucent_liquids)
 			alpha = ALPHAMODE_OPAQUE;
 		if (waving == 3) {
@@ -358,6 +359,7 @@ void NodeVisuals::updateTextures(ContentFeatures &f, ITextureSource *tsrc,
 	case NDT_FENCELIKE:
 	case NDT_RAILLIKE:
 	case NDT_PLANTLIKE_ROOTED:
+	case NDT_COVERED:
 	default:
 		break;
 	}
