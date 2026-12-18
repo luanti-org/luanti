@@ -8194,8 +8194,8 @@ Server
 
 * `core.request_shutdown([message, [reconnect, [delay]]])`: request for
   server to shut down
-    * `message`: kick message shown to clients
-    * `reconnect`: if true displays a reconnect button on clients (default: false)
+    * `message`: clients display this kick message on multiplayer servers
+    * `reconnect`: if true, clients display a reconnect button on multiplayer servers (default: false)
     * `delay` adds an optional delay (in seconds) before shutdown.
       A negative number cancels the current active shutdown.
       Zero (the default) triggers an immediate shutdown.
