@@ -46,31 +46,26 @@ vec4 applyBloom(vec4 color, vec2 uv)
 
 #if ENABLE_TONE_MAPPING
 
-/* Hable's UC2 Tone mapping parameters
-	A = 0.22;
-	B = 0.30;
-	C = 0.10;
-	D = 0.20;
-	E = 0.01;
-	F = 0.30;
-	W = 11.2;
-	equation used:  ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F
-*/
+/* ACES filmic tone mapping curve (Narkowicz fit)
+ * https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
+ * Compresses linear HDR colors towards the shoulder, so highlights that
+ * exceed 1.0 (e.g. after exposure boosting) keep their gradients instead
+ * of being clipped away by the [0, 1] clamp. Per-channel fit, no RRT
+ * highlight desaturation. */
 
 // highp for GLES, see <https://github.com/luanti-org/luanti/pull/14688>
-highp vec3 uncharted2Tonemap(highp vec3 x)
+highp vec3 acesFilmToneMap(highp vec3 x)
 {
-	return ((x * (0.22 * x + 0.03) + 0.002) / (x * (0.22 * x + 0.3) + 0.06)) - 0.03333;
+	const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+	return clamp((x * (a * x + b)) / (x * (c * x + d) + e), vec3(0.), vec3(1.));
 }
 
 vec4 applyToneMapping(vec4 color)
 {
-	const float exposureBias = 5.5;
-	color.rgb = uncharted2Tonemap(exposureBias * color.rgb);
-	// Precalculated white_scale from
-	//vec3 whiteScale = 1.0 / uncharted2Tonemap(vec3(W));
-	vec3 whiteScale = vec3(1.036015346);
-	color.rgb *= whiteScale;
+	// The exposure stage targets the average scene luminance at about
+	// 1/9.6 (linear); this pre-scale maps that to display mid-gray.
+	const float preExposure = 1.7;
+	color.rgb = acesFilmToneMap(color.rgb * preExposure);
 	return color;
 }
 #endif
