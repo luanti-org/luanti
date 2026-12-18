@@ -414,8 +414,6 @@ end
 unittests.register("test_ipc_poll", test_ipc_poll)
 
 local function test_sandbox()
-	-- this would point to _G but we have it unset
-	assert(package.loaded == nil)
 	-- string metatable must match global string table
 	assert(rawequal(getmetatable("").__index, string))
 	-- same for function env
@@ -452,3 +450,31 @@ local function test_translated_string()
 	assert(get("pl", core.colorize("red", "test")) == core.colorize("red", "test"))
 end
 unittests.register("test_translated_string", test_translated_string)
+
+unittests.register("test_require", function()
+	-- Requiring modules within a mod should work as expected
+	assert(require("unittests.require.foo") == "foo")
+	assert(require("unittests.require.bar") == "bar")
+	assert(pcall(require, "unittests.require.baz") == false)
+	-- Shebangs should be skipped
+	assert(require("unittests.require.shebang") == "yay")
+	-- Modules should not be pre-populated with (unsanitized) builtins
+	assert(pcall(require, "os") == false)
+	-- Cyclic require should produce a useful error message
+	local _, err = pcall(require, "unittests.require.cyclic.a")
+	assert(err:find"cyclic require%(%)")
+	-- Custom loader
+	table.insert(package.loaders, function(module_name)
+		if module_name ~= "the_answer_to_life_the_universe_and_all_the_rest" then
+			return
+		end
+		return function() -- module loader
+			return 42
+		end
+	end)
+	local _, answer = pcall(require, "the_answer_to_life_the_universe_and_all_the_rest")
+	local success = pcall(require, "nosuchthing")
+	table.remove(package.loaders)
+	assert(answer == 42)
+	assert(success == false)
+end)
