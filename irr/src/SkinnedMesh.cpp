@@ -556,43 +556,47 @@ void SkinnedMesh::convertMeshToTangents()
 
 			const s32 idxCnt = LocalBuffers[b]->getIndexCount();
 
-			u16 *idx = LocalBuffers[b]->getIndices();
+			const auto &idx = LocalBuffers[b]->getIndexBuffer()->data;
 			video::S3DVertexTangents *v =
 					(video::S3DVertexTangents *)LocalBuffers[b]->getVertices();
 
 			for (s32 i = 0; i < idxCnt; i += 3) {
-				calculateTangents(
-						v[idx[i + 0]].Normal,
-						v[idx[i + 0]].Tangent,
-						v[idx[i + 0]].Binormal,
-						v[idx[i + 0]].Pos,
-						v[idx[i + 1]].Pos,
-						v[idx[i + 2]].Pos,
-						v[idx[i + 0]].TCoords,
-						v[idx[i + 1]].TCoords,
-						v[idx[i + 2]].TCoords);
+				const u32 i0 = idx.get(i + 0);
+				const u32 i1 = idx.get(i + 1);
+				const u32 i2 = idx.get(i + 2);
 
 				calculateTangents(
-						v[idx[i + 1]].Normal,
-						v[idx[i + 1]].Tangent,
-						v[idx[i + 1]].Binormal,
-						v[idx[i + 1]].Pos,
-						v[idx[i + 2]].Pos,
-						v[idx[i + 0]].Pos,
-						v[idx[i + 1]].TCoords,
-						v[idx[i + 2]].TCoords,
-						v[idx[i + 0]].TCoords);
+						v[i0].Normal,
+						v[i0].Tangent,
+						v[i0].Binormal,
+						v[i0].Pos,
+						v[i1].Pos,
+						v[i2].Pos,
+						v[i0].TCoords,
+						v[i1].TCoords,
+						v[i2].TCoords);
 
 				calculateTangents(
-						v[idx[i + 2]].Normal,
-						v[idx[i + 2]].Tangent,
-						v[idx[i + 2]].Binormal,
-						v[idx[i + 2]].Pos,
-						v[idx[i + 0]].Pos,
-						v[idx[i + 1]].Pos,
-						v[idx[i + 2]].TCoords,
-						v[idx[i + 0]].TCoords,
-						v[idx[i + 1]].TCoords);
+						v[i1].Normal,
+						v[i1].Tangent,
+						v[i1].Binormal,
+						v[i1].Pos,
+						v[i2].Pos,
+						v[i0].Pos,
+						v[i1].TCoords,
+						v[i2].TCoords,
+						v[i0].TCoords);
+
+				calculateTangents(
+						v[i2].Normal,
+						v[i2].Tangent,
+						v[i2].Binormal,
+						v[i2].Pos,
+						v[i0].Pos,
+						v[i1].Pos,
+						v[i2].TCoords,
+						v[i0].TCoords,
+						v[i1].TCoords);
 			}
 		}
 	}

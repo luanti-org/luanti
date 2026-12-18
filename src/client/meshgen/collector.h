@@ -5,25 +5,25 @@
 #pragma once
 #include <array>
 #include <vector>
-#include "irrlichttypes.h"
+#include <irr_types.h>
 #include "irr_v3d.h"
 #include <S3DVertex.h>
 #include "client/tile.h"
 
+#include "IndexBuffer.h"
+
 struct PreMeshBuffer
 {
 	TileLayer layer;
-	std::vector<u16> indices;
+	scene::IndexVector indices;
 	std::vector<video::S3DVertex> vertices;
 
 	PreMeshBuffer() = default;
 	explicit PreMeshBuffer(const TileLayer &layer) : layer(layer) {}
 
-	bool empty() const {
-		return indices.empty();
-	}
+	bool empty() const { return indices.empty(); }
 
-	/// @brief Colorizes vertices as indicated by tile layer
+	/// Colorizes vertices as indicated by tile layer
 	void applyTileColor()
 	{
 		video::SColor tc = layer.color;
@@ -38,9 +38,8 @@ struct PreMeshBuffer
 		}
 	}
 
-	/// @brief Append another buffer to this one
-	/// @return false if index would overflow
-	bool append(const PreMeshBuffer &other);
+	/// Append another buffer to this one
+	void append(const PreMeshBuffer &other);
 };
 
 struct MeshCollector
@@ -59,11 +58,22 @@ struct MeshCollector
 			const video::S3DVertex *vertices, u32 numVertices,
 			const u16 *indices, u32 numIndices);
 
+	void append(const TileSpec &material,
+			const video::S3DVertex *vertices, u32 numVertices,
+			const scene::IndexVector &indices);
+
 	void append(const TileLayer &material,
 			const video::S3DVertex *vertices, u32 numVertices,
 			const u16 *indices, u32 numIndices,
 			u8 layernum);
 
 private:
+
+	template<typename Index>
+	void appendLayer(const TileLayer &material,
+			const video::S3DVertex *vertices, u32 numVertices,
+			const Index *indices, u32 numIndices,
+			u8 layernum);
+
 	PreMeshBuffer &findBuffer(const TileLayer &layer, u8 layernum, u32 numVertices);
 };

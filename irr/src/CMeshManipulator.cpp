@@ -33,24 +33,29 @@ static inline core::vector3df getAngleWeight(const core::vector3df &v1,
 			acosf((b - c + a) / (2.f * bsqrt * asqrt)));
 }
 
-namespace
+//! Recalculates all normals of the mesh buffer.
+/** \param buffer: Mesh buffer on which the operation is performed. */
+void CMeshManipulator::recalculateNormals(IMeshBuffer *buffer, bool smooth, bool angleWeighted) const
 {
-template <typename T>
-void recalculateNormalsT(IMeshBuffer *buffer, bool smooth, bool angleWeighted)
-{
+	if (!buffer)
+		return;
+
 	const u32 vtxcnt = buffer->getVertexCount();
 	const u32 idxcnt = buffer->getIndexCount();
-	const T *idx = reinterpret_cast<T *>(buffer->getIndices());
+	const auto &idx = buffer->getIndexBuffer()->data;
 
 	if (!smooth) {
 		for (u32 i = 0; i < idxcnt; i += 3) {
-			const core::vector3df &v1 = buffer->getPosition(idx[i + 0]);
-			const core::vector3df &v2 = buffer->getPosition(idx[i + 1]);
-			const core::vector3df &v3 = buffer->getPosition(idx[i + 2]);
+			const u32 i0 = idx.get(i + 0);
+			const u32 i1 = idx.get(i + 1);
+			const u32 i2 = idx.get(i + 2);
+			const core::vector3df &v1 = buffer->getPosition(i0);
+			const core::vector3df &v2 = buffer->getPosition(i1);
+			const core::vector3df &v3 = buffer->getPosition(i2);
 			const core::vector3df normal = core::plane3d<f32>(v1, v2, v3).Normal;
-			buffer->getNormal(idx[i + 0]) = normal;
-			buffer->getNormal(idx[i + 1]) = normal;
-			buffer->getNormal(idx[i + 2]) = normal;
+			buffer->getNormal(i0) = normal;
+			buffer->getNormal(i1) = normal;
+			buffer->getNormal(i2) = normal;
 		}
 	} else {
 		u32 i;
@@ -59,37 +64,26 @@ void recalculateNormalsT(IMeshBuffer *buffer, bool smooth, bool angleWeighted)
 			buffer->getNormal(i).set(0.f, 0.f, 0.f);
 
 		for (i = 0; i < idxcnt; i += 3) {
-			const core::vector3df &v1 = buffer->getPosition(idx[i + 0]);
-			const core::vector3df &v2 = buffer->getPosition(idx[i + 1]);
-			const core::vector3df &v3 = buffer->getPosition(idx[i + 2]);
+			const u32 i0 = idx.get(i + 0);
+			const u32 i1 = idx.get(i + 1);
+			const u32 i2 = idx.get(i + 2);
+			const core::vector3df &v1 = buffer->getPosition(i0);
+			const core::vector3df &v2 = buffer->getPosition(i1);
+			const core::vector3df &v3 = buffer->getPosition(i2);
 			const core::vector3df normal = core::plane3d<f32>(v1, v2, v3).Normal;
 
 			core::vector3df weight(1.f, 1.f, 1.f);
 			if (angleWeighted)
 				weight = getAngleWeight(v1, v2, v3);
 
-			buffer->getNormal(idx[i + 0]) += weight.X * normal;
-			buffer->getNormal(idx[i + 1]) += weight.Y * normal;
-			buffer->getNormal(idx[i + 2]) += weight.Z * normal;
+			buffer->getNormal(i0) += weight.X * normal;
+			buffer->getNormal(i1) += weight.Y * normal;
+			buffer->getNormal(i2) += weight.Z * normal;
 		}
 
 		for (i = 0; i != vtxcnt; ++i)
 			buffer->getNormal(i).normalize();
 	}
-}
-}
-
-//! Recalculates all normals of the mesh buffer.
-/** \param buffer: Mesh buffer on which the operation is performed. */
-void CMeshManipulator::recalculateNormals(IMeshBuffer *buffer, bool smooth, bool angleWeighted) const
-{
-	if (!buffer)
-		return;
-
-	if (buffer->getIndexType() == video::EIT_16BIT)
-		recalculateNormalsT<u16>(buffer, smooth, angleWeighted);
-	else
-		recalculateNormalsT<u32>(buffer, smooth, angleWeighted);
 }
 
 //! Recalculates all normals of the mesh.
@@ -122,15 +116,12 @@ void copyVertices(const scene::IVertexBuffer *src, scene::CVertexBuffer<T> *dst)
 	dst->Data.assign(data, data + src->getCount());
 }
 
-static void copyIndices(const scene::IIndexBuffer *src, scene::SIndexBuffer *dst)
+static void copyIndices(const scene::IndexBuffer *src, scene::IndexBuffer *dst)
 {
-	assert(src->getType() == video::EIT_16BIT);
-	auto *data = static_cast<const u16*>(src->getData());
-	dst->Data.assign(data, data + src->getCount());
+	dst->data = src->data;
 }
 
-//! Clones a static IMesh into a modifyable SMesh.
-// not yet 32bit
+/// Clones a static IMesh into a modifiable SMesh.
 SMesh *CMeshManipulator::createMeshCopy(scene::IMesh *mesh) const
 {
 	if (!mesh)

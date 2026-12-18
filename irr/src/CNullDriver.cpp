@@ -3,7 +3,7 @@
 // For conditions of distribution and use, see copyright notice in irrlicht.h
 
 #include "CNullDriver.h"
-#include "IIndexBuffer.h"
+#include "IndexBuffer.h"
 #include "IVertexBuffer.h"
 #include "IVideoDriver.h"
 #include "SMaterial.h"
@@ -566,8 +566,6 @@ const core::rect<s32> &CNullDriver::getViewPort() const
 //! draws a vertex primitive list
 void CNullDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCount, const void *indexList, u32 primitiveCount, E_VERTEX_TYPE vType, scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType)
 {
-	if ((iType == EIT_16BIT) && (vertexCount > 65536))
-		os::Printer::log("Too many vertices for 16bit index type, render artifacts may occur.");
 	FrameStats.Drawcalls++;
 	FrameStats.PrimitivesDrawn += primitiveCount;
 }
@@ -575,8 +573,6 @@ void CNullDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCount,
 //! draws a vertex primitive list in 2d
 void CNullDriver::draw2DVertexPrimitiveList(const void *vertices, u32 vertexCount, const void *indexList, u32 primitiveCount, E_VERTEX_TYPE vType, scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType)
 {
-	if ((iType == EIT_16BIT) && (vertexCount > 65536))
-		os::Printer::log("Too many vertices for 16bit index type, render artifacts may occur.");
 	FrameStats.Drawcalls++;
 	FrameStats.PrimitivesDrawn += primitiveCount;
 }
@@ -939,7 +935,7 @@ void CNullDriver::getFog(SColor &color, E_FOG_TYPE &fogType, f32 &start, f32 &en
 }
 
 void CNullDriver::drawBuffers(const scene::IVertexBuffer *vb,
-		const scene::IIndexBuffer *ib, u32 primCount,
+		const scene::IndexBuffer *ib, u32 primCount,
 		scene::E_PRIMITIVE_TYPE pType)
 {
 	if (!vb || !ib)
@@ -949,7 +945,7 @@ void CNullDriver::drawBuffers(const scene::IVertexBuffer *vb,
 	assert(!vb->Link && !ib->Link);
 
 	drawVertexPrimitiveList(vb->getData(), vb->getCount(), ib->getData(),
-		primCount, vb->getType(), pType, ib->getType());
+		primCount, vb->getType(), pType, ib->getIndexType());
 }
 
 //! Draws the normals of a mesh buffer

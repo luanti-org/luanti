@@ -84,11 +84,10 @@ SECTION("minimal triangle") {
 
 	SECTION("vertex indices are correct") {
 		REQUIRE(mesh->getMeshBuffer(0)->getIndexCount() == 3);
-		auto indices = static_cast<const u16 *>(
-				mesh->getMeshBuffer(0)->getIndices());
-		CHECK(indices[0] == 2);
-		CHECK(indices[1] == 1);
-		CHECK(indices[2] == 0);
+		const auto &indices = mesh->getMeshBuffer(0)->getIndexBuffer()->data;
+		CHECK(indices.get(0) == 2);
+		CHECK(indices.get(1) == 1);
+		CHECK(indices.get(2) == 0);
 	}
 }
 
@@ -125,12 +124,11 @@ SECTION("blender cube") {
 
 	SECTION("vertex indices are correct") {
 		REQUIRE(meshbuf->getIndexCount() == 36);
-		auto indices = static_cast<const u16 *>(
-				meshbuf->getIndices());
-		CHECK(indices[0] == 16);
-		CHECK(indices[1] == 5);
-		CHECK(indices[2] == 22);
-		CHECK(indices[35] == 0);
+		const auto &indices = meshbuf->getIndexBuffer()->data;
+		CHECK(indices.get(0) == 16);
+		CHECK(indices.get(1) == 5);
+		CHECK(indices.get(2) == 22);
+		CHECK(indices.get(35) == 0);
 	}
 
 	SECTION("vertex normals are correct") {
@@ -253,30 +251,27 @@ SECTION("snow man") {
 	SECTION("vertex indices are correct for all buffers") {
 		{
 			REQUIRE(mesh->getMeshBuffer(0)->getIndexCount() == 36);
-			auto indices = static_cast<const u16 *>(
-					mesh->getMeshBuffer(0)->getIndices());
-			CHECK(indices[0] == 23);
-			CHECK(indices[1] == 21);
-			CHECK(indices[2] == 22);
-			CHECK(indices[35] == 2);
+			const auto &indices = mesh->getMeshBuffer(0)->getIndexBuffer()->data;
+			CHECK(indices.get(0) == 23);
+			CHECK(indices.get(1) == 21);
+			CHECK(indices.get(2) == 22);
+			CHECK(indices.get(35) == 2);
 		}
 		{
 			REQUIRE(mesh->getMeshBuffer(1)->getIndexCount() == 36);
-			auto indices = static_cast<const u16 *>(
-					mesh->getMeshBuffer(1)->getIndices());
-			CHECK(indices[10] == 16);
-			CHECK(indices[11] == 18);
-			CHECK(indices[15] == 13);
-			CHECK(indices[27] == 5);
+			const auto &indices = mesh->getMeshBuffer(1)->getIndexBuffer()->data;
+			CHECK(indices.get(10) == 16);
+			CHECK(indices.get(11) == 18);
+			CHECK(indices.get(15) == 13);
+			CHECK(indices.get(27) == 5);
 		}
 		{
 			REQUIRE(mesh->getMeshBuffer(2)->getIndexCount() == 36);
-			auto indices = static_cast<const u16 *>(
-					mesh->getMeshBuffer(2)->getIndices());
-			CHECK(indices[26] == 6);
-			CHECK(indices[27] == 5);
-			CHECK(indices[29] == 6);
-			CHECK(indices[32] == 2);
+			const auto &indices = mesh->getMeshBuffer(2)->getIndexBuffer()->data;
+			CHECK(indices.get(26) == 6);
+			CHECK(indices.get(27) == 5);
+			CHECK(indices.get(29) == 6);
+			CHECK(indices.get(32) == 2);
 		}
 	}
 

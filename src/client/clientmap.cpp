@@ -5,6 +5,7 @@
 #include "clientmap.h"
 #include "client.h"
 #include "client/mesh.h"
+#include "irr_types.h"
 #include "mapblock_mesh.h"
 #include <IMaterialRenderer.h>
 #include <ISceneManager.h>
@@ -99,7 +100,6 @@ namespace {
 	void appendToMeshBuffer(scene::SMeshBuffer *dst, const scene::IMeshBuffer *src, v3f translate)
 	{
 		const size_t vcount = dst->Vertices->Data.size();
-		const size_t icount = dst->Indices->Data.size();
 
 		assert(src->getVertexType() == video::EVT_STANDARD);
 		const auto vptr = static_cast<const video::S3DVertex*>(src->getVertices());
@@ -109,14 +109,7 @@ namespace {
 		for (size_t j = vcount; j < dst->Vertices->Data.size(); j++)
 			dst->Vertices->Data[j].Pos += translate;
 
-		const auto iptr = src->getIndices();
-		dst->Indices->Data.insert(dst->Indices->Data.end(),
-			iptr, iptr + src->getIndexCount());
-		// fixup indices
-		if (vcount != 0) {
-			for (size_t j = icount; j < dst->Indices->Data.size(); j++)
-				dst->Indices->Data[j] += vcount;
-		}
+		dst->Indices->data.append(src->getIndexBuffer()->data, vcount);
 	}
 
 	template <typename T>
@@ -920,11 +913,11 @@ static u32 transformBuffersToDrawOrder(
 	// check if we can even merge anything
 	u32 can_merge = 0;
 	u32 total_vtx = 0, total_idx = 0;
-	for (auto &pair : src) {
-		if (pair.second->getVertexCount() < target_min_vertices) {
+	for (auto &[_, meshbuf] : src) {
+		if (meshbuf->getVertexCount() < target_min_vertices) {
 			can_merge++;
-			total_vtx += pair.second->getVertexCount();
-			total_idx += pair.second->getIndexCount();
+			total_vtx += meshbuf->getVertexCount();
+			total_idx += meshbuf->getIndexCount();
 		}
 	}
 
@@ -1005,9 +998,12 @@ static u32 transformBuffersToDrawOrder(
 				put_buffers.buf.push_back(tmp);
 				assert(tmp->getPrimitiveType() == buf->getPrimitiveType());
 				tmp->Material = buf->getMaterial();
-				// preallocate approximately
-				tmp->Vertices->Data.reserve(MYMIN(U16_MAX, total_vtx));
-				tmp->Indices->Data.reserve(total_idx);
+				// Preallocate approximately; mesh buffers are split at u16 max.
+				// We might need a 32-bit buffer for a high-poly mesh later, but in that case
+				// the cost of this (smaller, wasted) allocation doesn't matter much.
+				const u32 max_vtx = std::min(static_cast<u32>(U16_MAX - 1), total_vtx);
+				tmp->Vertices->Data.reserve(max_vtx);
+				tmp->Indices->data.reserve(total_idx, max_vtx);
 			}
 			appendToMeshBuffer(tmp, buf, translate);
 		}

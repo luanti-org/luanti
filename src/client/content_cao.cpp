@@ -249,8 +249,7 @@ static scene::SMesh *generateNodeMesh(Client *client, MapNode n,
 			}
 
 			auto buf = make_irr<scene::SMeshBuffer>();
-			buf->append(&p.vertices[0], p.vertices.size(),
-					&p.indices[0], p.indices.size());
+			buf->append(&p.vertices[0], p.vertices.size(), std::move(p.indices));
 
 			// Set up material
 			auto &mat = buf->Material;
