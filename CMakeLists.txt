@@ -304,6 +304,11 @@ list(TRANSFORM BUILTIN_SRCS
 	PREPEND "${BUILTIN_BASE_PATH}/"
 	OUTPUT_VARIABLE BUILTIN_SRCS_ABS)
 
+# QUIC support
+if(ENABLE_EXPERIMENTAL_QUIC_TRANSPORT)
+	find_package(Ngtcp2 REQUIRED)
+endif()
+
 # Subdirectories
 # Be sure to add all relevant definitions above this
 add_subdirectory(src)

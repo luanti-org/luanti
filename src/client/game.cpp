@@ -3803,6 +3803,8 @@ void the_game(volatile std::sig_atomic_t *kill,
 				strgettext("\nCheck debug.txt for details.");
 	} catch (con::PeerNotFoundException &e) {
 		error_message = gettext("Connection error (timed out?)");
+	} catch (con::ConnectionException &e) {
+		error_message = e.what();
 	} catch (ShaderException &e) {
 		error_message = e.what();
 	} catch (SocketException &e) {
