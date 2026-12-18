@@ -807,10 +807,11 @@ shadow_sky_body_orbit_tilt (Sky Body Orbit Tilt) float 0.0 -60.0 60.0
 #    Enables the post processing pipeline.
 enable_post_processing (Enable Post Processing) bool true
 
-#    Enables Hable's 'Uncharted 2' filmic tone mapping.
+#    Enables ACES filmic tone mapping.
 #    Simulates the tone curve of photographic film and how this approximates the
-#    appearance of high dynamic range images. Mid-range contrast is slightly
-#    enhanced, highlights and shadows are gradually compressed.
+#    appearance of high dynamic range images. The saturation is a little increased for
+#    the mid-range tones, the shadows acquire higher contrast and very bright fragments
+#    beautifully bleach to white.
 #
 #    Requires: enable_post_processing
 tone_mapping (Filmic tone mapping) bool false
