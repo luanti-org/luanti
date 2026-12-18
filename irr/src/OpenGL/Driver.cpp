@@ -466,6 +466,12 @@ bool COpenGL3DriverBase::endScene()
 {
 	CNullDriver::endScene();
 
+	if (Skipped32BitIndexDraw) {
+		os::Printer::log("32-bit indices are not supported by this driver, "
+				"some geometry was not drawn", ELL_ERROR);
+		Skipped32BitIndexDraw = false;
+	}
+
 	GL.Flush();
 
 	if (ContextManager)
@@ -1000,6 +1006,11 @@ void COpenGL3DriverBase::drawGeneric(const void *vertices, const void *indexList
 		u32 primitiveCount,
 		E_VERTEX_TYPE vType, scene::E_PRIMITIVE_TYPE pType, E_INDEX_TYPE iType)
 {
+	if (iType == EIT_32BIT && !Index32BitSupported) {
+		Skipped32BitIndexDraw = true;
+		return;
+	}
+
 	auto &vTypeDesc = getVertexTypeDescription(vType);
 	beginDraw(vTypeDesc, reinterpret_cast<uintptr_t>(vertices));
 	GLenum indexSize = 0;
