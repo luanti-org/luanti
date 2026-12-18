@@ -475,6 +475,9 @@ bool B3DMeshReader::readChunkTRIS(scene::SSkinMeshBuffer *meshBuffer, u32 meshBu
 		meshBuffer->Material = B3dMaterial->Material;
 	}
 
+	const s32 memoryNeeded = B3dStack.getLast().length / sizeof(s32);
+	meshBuffer->Indices->data.reserve(memoryNeeded + meshBuffer->Indices->data.getCount() + 1);
+
 	while ((B3dStack.getLast().startposition + B3dStack.getLast().length) > B3DFile->getPos()) // this chunk repeats
 	{
 		s32 vertex_id[3];
