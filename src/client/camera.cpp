@@ -29,9 +29,11 @@
 #include <SViewFrustum.h>
 
 static constexpr f32 CAMERA_OFFSET_STEP = 200;
+static constexpr f32 DIG_ANIMATION_SPEED = 5.0f;
+static constexpr f32 PLACE_ANIMATION_SPEED = 3.5f;
 
-#define WIELDMESH_OFFSET_X 55.0f
-#define WIELDMESH_OFFSET_Y -35.0f
+#define WIELDMESH_OFFSET_X 50.0f
+#define WIELDMESH_OFFSET_Y -30.0f
 #define WIELDMESH_AMPLITUDE_X 7.0f
 #define WIELDMESH_AMPLITUDE_Y 10.0f
 
@@ -183,7 +185,7 @@ void Camera::step(f32 dtime)
 	}
 
 	if (m_digging_button != -1) {
-		f32 offset = dtime * 3.5f;
+		f32 offset = dtime * (m_digging_button == 0 ? DIG_ANIMATION_SPEED : PLACE_ANIMATION_SPEED);
 		float m_digging_anim_was = m_digging_anim;
 		m_digging_anim += offset;
 		if (m_digging_anim >= 1)
@@ -511,7 +513,7 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 		addArmInertia(yaw);
 
 	// Position the wielded item
-	v3f wield_position = v3f(m_wieldmesh_offset.X, m_wieldmesh_offset.Y, 65);
+	v3f wield_position = v3f(m_wieldmesh_offset.X, m_wieldmesh_offset.Y, 55);
 	v3f wield_rotation = v3f(-100, 120, -100);
 	wield_position.Y += std::abs(m_wield_change_timer)*320 - 40;
 	if(m_digging_anim < 0.05 || m_digging_anim > 0.5)
@@ -529,13 +531,12 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
 	if (m_digging_button != -1)
 	{
 		f32 digfrac = m_digging_anim;
-		wield_position.X -= 50 * std::sin(std::pow(digfrac, 0.8f) * M_PI);
-		wield_position.Y += 24 * std::sin(digfrac * 1.8 * M_PI);
-		wield_position.Z += 25 * 0.5;
+		wield_position.X -= 45 * std::sin(digfrac * M_PI);
+		wield_position.Y += 20 * std::sin(digfrac * 2.0 * M_PI);
 
 		// Euler angles are PURE EVIL, so why not use quaternions?
 		const auto quat_begin = core::quaternion::eulerXYZ(wield_rotation * core::DEGTORAD);
-		const auto quat_end = core::quaternion::eulerXYZ(v3f(80, 30, 100) * core::DEGTORAD);
+		const auto quat_end = core::quaternion::eulerXYZ(v3f(70, 0, 110) * core::DEGTORAD);
 		core::quaternion quat_slerp;
 		quat_slerp.slerp(quat_begin, quat_end, std::sin(digfrac * M_PI));
 		quat_slerp.toEulerXYZ(wield_rotation);
