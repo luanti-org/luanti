@@ -652,13 +652,19 @@ function core.get_background_escape_sequence(color)
 end
 
 function core.colorize(color, message)
-	local lines = tostring(message):split("\n", true)
+	message = tostring(message)
 	local color_code = core.get_color_escape_sequence(color)
-
+	-- Avoid splitting when it could break escape sequences (e.g. translations)
+	if message:find(ESCAPE_CHAR, 1, true) then
+		return color_code .. message .. core.get_color_escape_sequence("#fff")
+	end
+	-- Otherwise color each line individually
+	-- This is legacy behavior that should be removed once the client handles
+	-- everything correctly: <https://github.com/luanti-org/luanti/issues/8662>
+	local lines = message:split("\n", true)
 	for i, line in ipairs(lines) do
 		lines[i] = color_code .. line
 	end
-
 	return table.concat(lines, "\n") .. core.get_color_escape_sequence("#fff")
 end
 
