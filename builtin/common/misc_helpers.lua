@@ -654,13 +654,13 @@ end
 function core.colorize(color, message)
 	message = tostring(message)
 	local color_code = core.get_color_escape_sequence(color)
-	-- If the message contains escape sequences (for example a translation
-	-- spanning lines), color it as a whole so splitting does not insert color
-	-- codes inside those sequences.
+	-- Avoid splitting when it could break escape sequences (e.g. translations)
 	if message:find(ESCAPE_CHAR, 1, true) then
 		return color_code .. message .. core.get_color_escape_sequence("#fff")
 	end
-	-- Otherwise keep the existing per-line colorization behavior.
+	-- Otherwise color each line individually
+	-- This is legacy behavior that should be removed once the client handles
+	-- everything correctly: <https://github.com/luanti-org/luanti/issues/8662>
 	local lines = message:split("\n", true)
 	for i, line in ipairs(lines) do
 		lines[i] = color_code .. line
