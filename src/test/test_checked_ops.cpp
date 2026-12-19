@@ -10,268 +10,162 @@
 #include <ostream>
 #include <typeinfo>
 
-template<typename T>
-struct PrintInt;
-template<typename T>
-std::ostream &operator <<(std::ostream &os, const PrintInt<T> &value);
-template<typename T>
-std::ostream &operator <<(std::ostream &os, const std::optional<T> &value);
 #include "catch.h"
 
+#include "irrlichttypes.h"
 #include "util/checked_ops.h"
 
 template<typename T>
 static constexpr const T high_bit = T(1) << (sizeof(T) * 8 - 1);
 
-// not constexpr: the comparison involves casting to a function pointer
-template<typename T, bool operation(T, T, T*)>
-static const char *op_str = [](){
-		// Use explicit casts to function pointers to satisfy GCC 9
-		using OpType = bool (*)(T, T, T*);
-		if (OpType(operation) == OpType(checked::add<T>)) {
-			return "+";
-		} else if (OpType(operation) == OpType(checked::sub<T>)) {
-			return "-";
-		} else if (OpType(operation) == OpType(checked::mul<T>)) {
-			return "*";
-		} else {
-			return "<?>";
-		}
-	}();
-
-// force chars to stringify as integers
 template<typename T>
-struct PrintInt {
-	T value;
-
-	constexpr PrintInt(T t): value(t) {}
-	bool operator ==(const PrintInt& other) const {
-		return this->value == other.value;
-	}
-	bool operator !=(const PrintInt& other) const {
-		return this->value != other.value;
-	}
-};
-template<typename T>
-static std::optional<PrintInt<T>> make_optional(bool did_overflow, T value) {
+static std::optional<T> make_optional(bool did_overflow, T value)
+{
 	if (!did_overflow) {
-		return PrintInt(value);
+		return value;
 	} else {
 		return std::nullopt;
 	}
 }
 
-template<typename T, bool operation(T, T, T*), bool overflows(T, T)>
-static void testExpected(T, T, bool, T);
+template<typename T, bool is_signed = std::is_signed_v<T>, size_t size = sizeof(T)>
+extern const char *const short_name;
 
-template<typename T, bool operation(T, T, T*), bool overflows(T, T)>
-static void testExpected(T a, T b, bool expected_overflow, T expected_result) {
-	const char *const op_name = op_str<T, operation>;
+template<typename T, bool operation(T, T, T*), bool overflows(T, T), char op_name>
+static void testExpected(T a, T b, bool expected_overflow, T expected_result)
+{
+	// If T is a `char` (sized) type, then print it as an s32, otherwise print it as T.
+	using PrintingType = std::conditional_t<sizeof(T) == 1, s32, T>;
 
-	UNSCOPED_INFO( "arguments: " << PrintInt(a) << " " \
-							 << op_name << " " \
-							 << PrintInt(b) );
+	const char* const ty = short_name<T>;
 
+	DYNAMIC_SECTION( "testing overflow checks for: " \
+			<< PrintingType(a) << ty << " " << op_name << " " << PrintingType(b) << ty ) {
 
-	// hope that using the comma operator lets Catch2 print the values on failure
-	SECTION("bool overflows(T, T)") {
-		REQUIRE( overflows(a, b) == expected_overflow );
-	}
-	SECTION("bool operation(T, T, T*)") {
-		T actual_result {0};
-		bool actual_overflow = operation(a, b, &actual_result);
+		SECTION("bool op_overflows(T, T)") {
+			REQUIRE( overflows(a, b) == expected_overflow );
+		}
+		SECTION("bool operation(T, T, T*)") {
+			T actual_result = 0;
+			bool actual_overflow = operation(a, b, &actual_result);
 
-		REQUIRE( \
-			 make_optional(expected_overflow, expected_result) \
-			 == make_optional(actual_overflow, actual_result) );
+			REQUIRE( \
+				 make_optional(expected_overflow, expected_result) \
+				 == make_optional(actual_overflow, actual_result) );
+		}
+
 	}
 }
 
 template<typename T>
 static constexpr void (&testExpectedAdd)(T a, T b, bool expected_overflow, T expected_result)
-		= testExpected<T, checked::add, checked::add_overflows>;
+		= testExpected<T, checked::add, checked::add_overflows, '+'>;
 template<typename T>
 static constexpr void (&testExpectedSub)(T a, T b, bool expected_overflow, T expected_result)
-		= testExpected<T, checked::sub, checked::sub_overflows>;
+		= testExpected<T, checked::sub, checked::sub_overflows, '-'>;
 template<typename T>
 static constexpr void (&testExpectedMul)(T a, T b, bool expected_overflow, T expected_result)
-		= testExpected<T, checked::mul, checked::mul_overflows>;
+		= testExpected<T, checked::mul, checked::mul_overflows, '*'>;
 
-
-// stringify an optional
-template<typename T>
-std::ostream &operator <<(std::ostream &os, const std::optional<T> &value) {
-	if (!value) {
-		os << "None";
-	} else {
-		os << "Some(" << *value << ")";
-	}
-	return os;
-}
-
-template<typename T, bool is_signed = std::is_signed_v<T>, size_t size = sizeof(T)>
-extern const char *const short_name;
-#define MakeShortName(is_signed, bytes, namestr) \
+#define MAKE_SHORT_NAME(is_signed, bytes, namestr) \
 	template<typename T> \
 	static constexpr const char *const short_name<T, is_signed, bytes> = namestr;
 
-MakeShortName(false, 1, "u8")
-MakeShortName(false, 2, "u16")
-MakeShortName(false, 4, "u32")
-MakeShortName(false, 8, "u64")
-MakeShortName(false, 16, "u128")
-MakeShortName(true, 1, "s8")
-MakeShortName(true, 2, "s16")
-MakeShortName(true, 4, "s32")
-MakeShortName(true, 8, "s64")
-MakeShortName(true, 16, "s128")
+MAKE_SHORT_NAME(false, 1, "u8")
+MAKE_SHORT_NAME(false, 2, "u16")
+MAKE_SHORT_NAME(false, 4, "u32")
+MAKE_SHORT_NAME(false, 8, "u64")
+MAKE_SHORT_NAME(false, 16, "u128")
+MAKE_SHORT_NAME(true, 1, "s8")
+MAKE_SHORT_NAME(true, 2, "s16")
+MAKE_SHORT_NAME(true, 4, "s32")
+MAKE_SHORT_NAME(true, 8, "s64")
+MAKE_SHORT_NAME(true, 16, "s128")
 
-#undef MakeShortName
-
-// stringify a PrintInt
-template<typename T>
-std::ostream &operator <<(std::ostream &os, const PrintInt<T> &value) {
-	if constexpr (std::is_same_v<unsigned char, std::make_unsigned_t<T>>) {
-		os << (int) value.value << short_name<T>;
-	} else {
-		os << value.value << short_name<T>;
-	}
-	return os;
-}
-
+#undef MAKE_SHORT_NAME
 
 template<typename T>
 static constexpr const T MIN = std::numeric_limits<T>::min();
+template<typename T>
+static constexpr const T MAX = std::numeric_limits<T>::max();
 
 TEST_CASE("fixed checked (+)/(-) tests") {
 	SECTION( "std::optional interface" ) {
-		using OI = std::optional<int>;
+		using OI = std::optional<s32>;
 		// check for support of optional return values
 		REQUIRE( checked::add(0, 0) == OI(0) );
 		REQUIRE( checked::add(1, 0) == OI(1) );
 		REQUIRE( checked::add(1, 1) == OI(2) );
 		REQUIRE( checked::add(0, 1) == OI(1) );
-		REQUIRE( checked::add(MIN<int>, MIN<int>) == OI() );
+		REQUIRE( checked::add(MIN<s32>, MIN<s32>) == OI() );
 	}
 
 	SECTION( "~0 + ~0 overflows for unsigned" ) {
-		testExpectedAdd<int>(-1, -1, false, -2);
-		testExpectedAdd<long long>(-1ll, -1ll, false, -2ll);
-		testExpectedAdd<unsigned>(~0u, ~0u,
-		                                     true, 0u /* stays the same */);
-		testExpectedAdd<unsigned long long>(
-				~0ull, ~0ull,
-				true, 0ull /* stays the same */
-			);
+		testExpectedAdd<s32>(-1, -1, false, -2);
+		testExpectedAdd<s64>(-1ll, -1ll, false, -2ll);
+		testExpectedAdd<u32>(~u32(0), ~u32(0), true, 0u /* stays the same */);
+		testExpectedAdd<u64>(~u64(0), ~u64(0), true, 0ull /* stays the same */);
 	}
 
 	SECTION( "high_bit + high_bit always overflows" ) {
-		testExpectedAdd<int>(high_bit<int>, high_bit<int>,
-		                                true, 0 /* stays the same */);
-		testExpectedAdd<long long>(
-				high_bit<long long>, high_bit<long long>,
-				true, 0 /* stays the same */
-			);
-		testExpectedAdd<unsigned>(
-				high_bit<unsigned>, high_bit<unsigned>,
-				true, 0 /* stays the same */
-			);
-		testExpectedAdd<unsigned long long>(
-				high_bit<unsigned long long>, high_bit<unsigned long long>,
-				true, 0ull /* stays the same */
-			);
+		testExpectedAdd<s32>(high_bit<s32>, high_bit<s32>, true, 0 /* stays the same */);
+		testExpectedAdd<s64>(high_bit<s64>, high_bit<s64>, true, 0ll /* stays the same */);
+		testExpectedAdd<u32>(high_bit<u32>, high_bit<u32>, true, 0u /* stays the same */);
+		testExpectedAdd<u64>(high_bit<u64>, high_bit<u64>, true, 0ull /* stays the same */);
 	}
 
 	SECTION( "1 + 2 never overflows" ) {
-		testExpectedAdd<int>(1, 2, false, 3);
-		testExpectedAdd<long long>(1ll, 2ll, false, 3ll);
-		testExpectedAdd<unsigned int>(1u, 2u, false, 3u);
-		testExpectedAdd<unsigned long long>(1ull, 2ull, false, 3ull);
+		testExpectedAdd<s32>(1, 2, false, 3);
+		testExpectedAdd<s64>(1ll, 2ll, false, 3ll);
+		testExpectedAdd<u32>(1u, 2u, false, 3u);
+		testExpectedAdd<u64>(1ull, 2ull, false, 3ull);
 	}
 }
 
 TEST_CASE("fixed checked (*) tests") {
 	SECTION( "2 * 3 never overflows" ) {
-		testExpectedMul<int>(2, 3, false, 6);
-		testExpectedMul<long long int>(2ll, 3ll, false, 6ll);
-		testExpectedMul<unsigned>(2u, 3u, false, 6u);
-		testExpectedMul<unsigned long long>(2ull, 3ull, false, 6ull);
+		testExpectedMul<s32>(2, 3, false, 6);
+		testExpectedMul<s64>(2ll, 3ll, false, 6ll);
+		testExpectedMul<u32>(2u, 3u, false, 6u);
+		testExpectedMul<u64>(2ull, 3ull, false, 6ull);
 	}
 
 	SECTION( "~0 * 2 overflows for unsigned" ) {
-		testExpectedMul<int>(~0, 2, false, -2);
-		testExpectedMul<long long int>(~0ll, 2, false, -2);
-		testExpectedMul<unsigned int>(
-				~0, 2, true, 0 /* stays the same */
-			);
-		testExpectedMul<unsigned long long int>(
-				~0ull, 2, true, 0 /* stays the same */
-			);
-		testExpectedMul<int>(2, ~0, false, -2);
-		testExpectedMul<long long int>(2, ~0ll, false, -2);
-		testExpectedMul<unsigned int>(
-				2, ~0u, true, 0 /* stays the same */
-			);
-		testExpectedMul<unsigned long long int>(
-				2, ~0ull, true, 0 /* stays the same */
-			);
+		testExpectedMul<s32>(~s32(0), 2, false, -2);
+		testExpectedMul<s64>(~s64(0), 2, false, -2);
+		testExpectedMul<u32>(~s32(0), 2, true, 0 /* stays the same */ );
+		testExpectedMul<u64>(~u64(0), 2, true, 0 /* stays the same */ );
+		testExpectedMul<s32>(2, ~s32(0), false, -2);
+		testExpectedMul<s64>(2, ~s64(0), false, -2);
+		testExpectedMul<u32>(2, ~u32(0), true, 0 /* stays the same */ );
+		testExpectedMul<u64>(2, ~u64(0), true, 0 /* stays the same */ );
 	}
 
 	SECTION( "~0 * ~0 overflows for unsigned" ) {
-		testExpectedMul<int>(~0, ~0, false, 1);
-		testExpectedMul<long long int>(~0ll, ~0ll, false, 1ll);
-		testExpectedMul<unsigned int>(
-				~0u, ~0u, true, 0 /* stays the same */
-			);
-		testExpectedMul<unsigned long long int>(
-				~0ull, ~0ull, true, 0 /* stays the same */
-			);
+		testExpectedMul<s32>(~s32(0), ~s32(0), false, 1);
+		testExpectedMul<s64>(~s64(0), ~s64(0), false, 1ll);
+		testExpectedMul<u32>(~u32(0), ~u32(0), true, 0u /* stays the same */ );
+		testExpectedMul<u64>(~u64(0), ~u64(0), true, 0ull /* stays the same */ );
 	}
 
 	SECTION( "min<T> * ~0 overflows for signed" ) {
-		testExpectedMul<int>(
-				MIN<int>, ~0, true, 0 /* stays the same */
-			);
-		testExpectedMul<long long>(
-				MIN<long long>, ~0ll, true, 0ll /* stays the same */
-			);
-		testExpectedMul<unsigned>(
-				MIN<unsigned>, ~0u, false, 0u
-			);
-		testExpectedMul<unsigned long long>(
-				MIN<unsigned long long>, ~0ull, false, 0ull
-			);
+		testExpectedMul<s32>(MIN<s32>, ~s32(0), true, 0 /* stays the same */ );
+		testExpectedMul<s64>(MIN<s64>, ~s64(0), true, 0ll /* stays the same */ );
+		testExpectedMul<u32>(MIN<u32>, ~u32(0), false, 0u);
+		testExpectedMul<u64>(MIN<u64>, ~u64(0), false, 0ull);
 	}
 	SECTION( "min<T> * 1 never overflows" ) {
-		testExpectedMul<int>(
-				MIN<int>, 1, false, MIN<int>
-			);
-		testExpectedMul<long long>(
-				MIN<long long>, 1ll, false, MIN<long long>
-			);
-		testExpectedMul<unsigned>(
-				MIN<unsigned>, 1u, false, 0u
-			);
-		testExpectedMul<unsigned long long>(
-				MIN<unsigned long long>, 1ull, false, 0ull
-			);
+		testExpectedMul<s32>(MIN<s32>, 1, false, MIN<s32>);
+		testExpectedMul<s64>(MIN<s64>, 1ll, false, MIN<s64>);
+		testExpectedMul<u32>(MIN<u32>, 1u, false, 0u);
+		testExpectedMul<u64>(MIN<u64>, 1ull, false, 0ull);
 	}
 
 	SECTION( "high_bit * high_bit always overflows" ) {
-		testExpectedMul<int>(
-				high_bit<int>, high_bit<int>, true, 0 /* stays the same */
-			);
-		testExpectedMul<long long>(
-				high_bit<long long>, high_bit<long long>,
-				true, 0ll /* stays the same */
-			);
-		testExpectedMul<unsigned>(
-				high_bit<unsigned>, high_bit<unsigned>, true, 0u /* stays the same */
-			);
-		testExpectedMul<unsigned long long>(
-				high_bit<unsigned long long>, high_bit<unsigned long long>,
-				true, 0ull /* stays the same */
-			);
+		testExpectedMul<s32>(high_bit<s32>, high_bit<s32>, true, 0 /* stays the same */ );
+		testExpectedMul<s64>(high_bit<s64>, high_bit<s64>, true, 0ll /* stays the same */ );
+		testExpectedMul<u32>(high_bit<u32>, high_bit<u32>, true, 0u /* stays the same */ );
+		testExpectedMul<u64>(high_bit<u64>, high_bit<u64>, true, 0ull /* stays the same */ );
 	}
 }
 
@@ -281,7 +175,8 @@ using u128 = unsigned __int128;
 #endif
 
 template<typename T>
-static constexpr auto higher_val() {
+static constexpr auto higher_val()
+{
 #ifdef __SIZEOF_INT128__
 	if constexpr (sizeof(T) == 8) {
 		if constexpr (std::is_signed_v<T>) {
@@ -290,18 +185,13 @@ static constexpr auto higher_val() {
 			return u128 ();
 		}
 	} else {
-		// can't lift this branch into the scope above because
-		//		then the compiler will always compile it
+		// Can't lift this branch into the scope above because
+		// then the compiler will always compile it
 #endif
 		return checked::NextSize<T> ();
 #ifdef __SIZEOF_INT128__
 	}
 #endif
-}
-
-template<typename T>
-static T max(T a, T b) {
-	return a >= b? a: b;
 }
 
 #ifdef __SIZE_INT128__
@@ -310,63 +200,64 @@ static T max(T a, T b) {
 #define MAYBE_KEEP_INT64(...) /**/
 #endif
 
+template<typename T, typename Higher>
+void test_all_ops_vs_widened(T a, T b)
+{
+	T expected_result = 0;
+	bool expected_overflow = checked::check_widening<T, std::plus, Higher>(a, b, &expected_result);
+	testExpectedAdd<T>(a, b, expected_overflow, expected_result);
+
+	expected_result = 0;
+	expected_overflow = checked::check_widening<T, std::minus, Higher>(a, b, &expected_result);
+	testExpectedSub<T>(a, b, expected_overflow, expected_result);
+
+	expected_result = 0;
+	expected_overflow = checked::check_widening<T, std::multiplies, Higher>(a, b, &expected_result);
+	testExpectedMul<T>(a, b, expected_overflow, expected_result);
+}
+
 TEMPLATE_TEST_CASE("random checked operation tests", "", \
-					char, int8_t, uint8_t, int16_t, uint16_t, \
-					int32_t, uint32_t
+					char, s8, u8, s16, u16, \
+					s32, u32
 					/* test it on 64-bit integers too, when __int128 is available */
-					MAYBE_KEEP_INT64(, int64_t, uint64_t)
+					MAYBE_KEEP_INT64(, s64, u64)
 					) {
 	using T = TestType;
 	using Higher = decltype(higher_val<T>());
 
-	SECTION( "random, in half range (can't overflow)" ) {
-		std::vector<T> pair = GENERATE( \
-				take(1000, chunk(2, random( \
-						std::numeric_limits<T>::min(), \
-						std::numeric_limits<T>::max() \
-				))) \
-			);
-		T add_a = pair[0] >> 1;
-		T add_b = pair[1] >> 1;
+	if constexpr (sizeof(T) == 1) {
+		SECTION( "exhaustive 8-bit" ) {
+			T a = GENERATE(range(MIN<T>, MAX<T>));
+			T b = GENERATE(range(MIN<T>, MAX<T>));
 
-		T expected_result = add_a + add_b;
-		bool expected_overflow = false;
-		testExpectedAdd<T>(add_a, add_b, expected_overflow, expected_result);
-	}
+			test_all_ops_vs_widened<T, Higher>(a, b);
+		}
+	} else {
+		SECTION( "random additions, in half range (can't overflow)" ) {
+			std::vector<T> pair = GENERATE( \
+					take(1000,
+						chunk(2,
+							random( \
+								MIN<T>, \
+								MAX<T>))));
+			T add_a = pair[0] >> 1;
+			T add_b = pair[1] >> 1;
 
-	SECTION( "random, in full range" ) {
-		std::vector<T> pair = GENERATE( \
-				take(16384, chunk(2, random( \
-						std::numeric_limits<T>::min(), \
-						std::numeric_limits<T>::max() \
-				))) \
-			);
-		T a = pair[0];
-		T b = pair[1];
+			T expected_result = add_a + add_b;
+			bool expected_overflow = false;
+			testExpectedAdd<T>(add_a, add_b, expected_overflow, expected_result);
+		}
+		SECTION( "random, in full range" ) {
+			std::vector<T> pair = GENERATE( \
+					take(16384,
+						chunk(2,
+							random( \
+								MIN<T>, \
+								MAX<T>))));
+			T a = pair[0];
+			T b = pair[1];
 
-		T expected_result = T(0);
-
-		bool expected_overflow = checked::check_widening<T, std::plus, Higher>(
-				a, b, &expected_result
-			);
-		testExpectedAdd<T>(
-				a, b, expected_overflow, expected_result
-			);
-
-		expected_result = T(0);
-		expected_overflow = checked::check_widening<T, std::minus, Higher>(
-				a, b, &expected_result
-			);
-		testExpectedSub<T>(
-				a, b, expected_overflow, expected_result
-			);
-
-		expected_result = T(0);
-		expected_overflow = checked::check_widening<T, std::multiplies, Higher>(
-				a, b, &expected_result
-			);
-		testExpectedMul<T>(
-				a, b, expected_overflow, expected_result
-			);
+			test_all_ops_vs_widened<T, Higher>(a, b);
+		}
 	}
 }

@@ -11,8 +11,9 @@
 // declarations
 namespace checked {
 
-// These functions return true on overflow, and false otherwise
-// It is unspecifified whether *result is modified on overflow
+// These functions return true on overflow, and false otherwise.
+//
+// It is unspecifified whether *result is modified on overflow.
 
 template<typename T>
 constexpr bool add(T a, T b, T *result);
@@ -23,9 +24,10 @@ constexpr bool sub(T a, T b, T *result);
 template<typename T>
 constexpr bool mul(T a, T b, T *result);
 
-// Potentially clearer, std::optional interface
+// Potentially clearer: std::optional interface
 template<typename T, bool op(T, T, T *result)>
-static std::optional<T> wrap_in_optional(T a, T b) {
+static std::optional<T> wrap_in_optional(T a, T b)
+{
 	T out {};
 	if (op(a, b, &out)) {
 		return std::nullopt;
@@ -34,18 +36,22 @@ static std::optional<T> wrap_in_optional(T a, T b) {
 	}
 }
 
-// optional interface (accepts std::optional<T> arguments too, for easy chaining)
+// std::optional interface
+//
 // Returns a std::optional() with a value when the operation does not overflow
 template<typename T>
-std::optional<T> add(T a, T b) {
+std::optional<T> add(T a, T b)
+{
 	return wrap_in_optional<T, add<T>>(a, b);
 }
 template<typename T>
-std::optional<T> sub(T a, T b) {
+std::optional<T> sub(T a, T b)
+{
 	return wrap_in_optional<T, sub<T>>(a, b);
 }
 template<typename T>
-std::optional<T> mul(T a, T b) {
+std::optional<T> mul(T a, T b)
+{
 	return wrap_in_optional<T, mul<T>>(a, b);
 }
 
@@ -58,27 +64,33 @@ template<>
 struct NextSize_<char> {
 	using Type = std::conditional_t<std::is_signed_v<char>, int_fast16_t, uint_fast16_t>;
 };
+
 // Make the macro normal instead of having `Larger` be __VA_ARGS__ to incorporate the above,
-//		so it's more understandable
-#define MakeNextSize(TypeName, Larger) \
+// so it's more understandable
+#define MAKE_NEXT_SIZE(TypeName, Larger) \
 	template<> \
 	struct NextSize_<TypeName> { \
 		using Type = Larger; \
 	};
-MakeNextSize(int8_t, int_fast16_t);
-MakeNextSize(uint8_t, uint_fast16_t);
-MakeNextSize(int16_t, int_fast32_t);
-MakeNextSize(uint16_t, uint_fast32_t);
-MakeNextSize(int32_t, int_fast64_t);
-MakeNextSize(uint32_t, uint_fast64_t);
+
+MAKE_NEXT_SIZE(int8_t, int_fast16_t);
+MAKE_NEXT_SIZE(uint8_t, uint_fast16_t);
+MAKE_NEXT_SIZE(int16_t, int_fast32_t);
+MAKE_NEXT_SIZE(uint16_t, uint_fast32_t);
+MAKE_NEXT_SIZE(int32_t, int_fast64_t);
+MAKE_NEXT_SIZE(uint32_t, uint_fast64_t);
+
 template<typename T>
 using NextSize = typename NextSize_<T>::Type;
-#undef MakeNextSize
+
+#undef MAKE_NEXT_SIZE
 
 // Operator is a templated callable struct
+//
 // This function implements checked arithmetic using a wider type
 template<typename T, template<typename> typename Operator, typename Wider = NextSize<T>>
-constexpr bool check_widening(T a, T b, T *result) {
+constexpr bool check_widening(T a, T b, T *result)
+{
 	Wider w_result = Operator<Wider>()(Wider(a), Wider(b));
 	if (w_result == Wider(T(w_result))) {
 		*result = T(w_result);
@@ -97,7 +109,8 @@ template<typename T>
 constexpr bool mul_overflows(T a, T b);
 
 template<typename T, bool op_overflows(T, T), typename Operator>
-static constexpr bool checked_op(T a, T b, T *result) {
+static constexpr bool checked_op(T a, T b, T *result)
+{
 	if (op_overflows(a, b)) {
 		return true; // overflowed
 	}
@@ -110,21 +123,19 @@ static constexpr bool checked_op(T a, T b, T *result) {
 
 // We have some builtins!
 template<typename T>
-constexpr bool add(T a, T b, T *result) {
+constexpr bool add(T a, T b, T *result)
+{
 	// These two branches allow checked add to be constant-evaluated
-	//		(run at compile time)
-	// The `__builtin_is_constant_evaluated` branch
-	//		can't be `if constexpr` because then the condition would
-	//		always be evaluated at compile time (returning true),
-	//		instead of detecting whether it's this call is at runtime
-	//		and using builtins if so.
+	// (run at compile time)
+	//
+	// The `__builtin_is_constant_evaluated` branch can't be `if constexpr` because then
+	// the condition would always be evaluated at compile time (returning true),
+	// instead of detecting whether it's this call is at runtime and using builtins if so.
 	if constexpr (sizeof(T) < 4) {
-		// Builtins only go down to int-size,
-		//	so for anything smaller we need to either
-		//	do a widened operation and check if the result fits,
-		//	or shift both operands to fit in the high end of an int/uint
+		// Builtins only go down to int-size.
 		//
-		//	I picked the former because it works at compile time
+		// See this comment on Luanti PR 17656, among others:
+		//     https://github.com/luanti-org/luanti/pull/17656#discussion_r4985161142
 		return check_widening<T, std::plus>(a, b, result);
 	} else if (__builtin_is_constant_evaluated()) {
 		return checked_op<T, add_overflows<T>, std::plus<T>>(a, b, result);
@@ -148,13 +159,10 @@ constexpr bool add(T a, T b, T *result) {
 	}
 }
 template<typename T>
-constexpr bool sub(T a, T b, T *result) {
-	// These two branches allow constant-evaluation
-	//		see add(T, T, T *) for details
+constexpr bool sub(T a, T b, T *result)
+{
+	// These two branches allow constant-evaluation; see add(T, T, T *) for details
 	if constexpr (sizeof(T) < 4) {
-		// This takes care of types smaller than an int,
-		//		because that's the size of the smallest builtin
-		// See add(T, T, T *) for rationale
 		return check_widening<T, std::minus>(a, b, result);
 	} else if (__builtin_is_constant_evaluated()) {
 		return checked_op<T, sub_overflows<T>, std::minus<T>>(a, b, result);
@@ -179,13 +187,10 @@ constexpr bool sub(T a, T b, T *result) {
 }
 
 template<typename T>
-constexpr bool mul(T a, T b, T *result) {
-	// These two branches allow constant-evaluation
-	//		see add(T, T, T *) for details
+constexpr bool mul(T a, T b, T *result)
+{
+	// These two branches allow constant-evaluation; see add(T, T, T *) for details
 	if constexpr (sizeof(T) < 4) {
-		// This takes care of types smaller than an int,
-		//		because that's the size of the smallest builtin
-		// See add(T, T, T *) for rationale
 		return check_widening<T, std::multiplies>(a, b, result);
 	} else if (__builtin_is_constant_evaluated()) {
 		return checked_op<T, mul_overflows<T>, std::multiplies<T>>(a, b, result);
@@ -210,60 +215,68 @@ constexpr bool mul(T a, T b, T *result) {
 }
 
 #else
-// MSVC, or something else, so we don't have nice builtins
+// MSVC, or something else, so we don't have nice builtins.
+//
 // We could theoretically use arch-specific intrinsics,
-//		but that sounds more annoying
+// but that sounds more annoying.
 
 template<typename T>
-constexpr bool add(T a, T b, T *result) {
+constexpr bool add(T a, T b, T *result)
+{
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::plus>(a, b, result);
 	} else {
 		// T is 64-bit, so use the complicated version
-		//		because we don't have a 128-bit type
+		// because we don't have a 128-bit type.
 		return checked_op<T, add_overflows<T>, std::plus<T>>(a, b, result);
 	}
 }
 
 template<typename T>
-constexpr bool sub(T a, T b, T *result) {
+constexpr bool sub(T a, T b, T *result)
+{
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::minus>(a, b, result);
 	} else {
 		// T is 64-bit, so use the complicated version
-		//		because we don't have a 128-bit type
+		// because we don't have a 128-bit type.
 		return checked_op<T, sub_overflows<T>, std::minus<T>>(a, b, result);
 	}
 }
 
 template<typename T>
-constexpr bool mul(T a, T b, T *result) {
+constexpr bool mul(T a, T b, T *result)
+{
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::multiplies>(a, b, result);
 	} else {
 		// T is 64-bit, so use the complicated version
-		//		because we don't have a 128-bit type
+		// because we don't have a 128-bit type.
 		return checked_op<T, mul_overflows<T>, std::multiplies<T>>(a, b, result);
 	}
 }
 #endif
 
 template<typename T>
-static constexpr const T full_mask() {
+static constexpr const T full_mask()
+{
 	return ~T(0);
 }
 
 template<typename T>
-static constexpr T sign_bit() {
+static constexpr T sign_bit()
+{
 	return T(1) << (sizeof(T) * 8 - 1);
 }
 template<typename T>
-static constexpr T get_sign_bit(T t) {
+static constexpr T get_sign_bit(T t)
+{
 	return t & sign_bit<T>();
 }
 
 template<typename T>
-constexpr bool add_overflows(T x, T y) {
+constexpr bool add_overflows(T x, T y)
+{
 	// Formulas from Hacker's Delight Second Edition
 	if constexpr (std::is_signed_v<T>) {
 		// Page 30,
@@ -272,14 +285,17 @@ constexpr bool add_overflows(T x, T y) {
 		return get_sign_bit(~(x ^ y) & (T(U(x) + U(y)) ^ x)) != 0;
 	} else {
 		// page 31
+		//
 		// ~x + x == max<T>, thus x + y <= max<T> iff y <= ~x
-		// Therefor there's an overflow if y > ~x
+		//
+		// Therefore there's an overflow if y > ~x
 		return y > T(~x);
 	}
 }
 
 template<typename T>
-constexpr bool sub_overflows(T x, T y) {
+constexpr bool sub_overflows(T x, T y)
+{
 	// Formulas from Hacker's Delight Second Edition
 	if constexpr (std::is_signed_v<T>) {
 		// Page 30,
@@ -288,28 +304,34 @@ constexpr bool sub_overflows(T x, T y) {
 		return get_sign_bit((x ^ y) & (T(U(x) - U(y)) ^ x)) != 0;
 	} else {
 		// page 31
-		// very straightforward: x - y >= 0 iff x >= y,
-		//		so it overflows if x < y
+		//
+		// Very straightforward: x - y >= 0 iff x >= y,
+		// so it overflows if x < y.
 		return x < y;
 	}
 }
 
-// because std::abs is not constexpr until C++23
+// Because std::abs is not constexpr until C++23
 template<typename T>
-static constexpr std::make_unsigned_t<T> abs(T t) {
+static constexpr std::make_unsigned_t<T> abs(T t)
+{
 	using U = std::make_unsigned_t<T>;
 	return t >= 0? U(t): U(-t);
 }
 template<typename T>
-constexpr bool mul_overflows(T x, T y) {
+constexpr bool mul_overflows(T x, T y)
+{
 	// Formulas from Hacker's Delight Second Edition
 	if constexpr (!std::is_signed_v<T>) {
 		// unsigned
+
 		// Page 32, center
+		//
 		// x * y <= max<T> => x <= max<T> / y && y != 0
 		return y != 0 && (x > (full_mask<T>() / y));
 	} else {
-		// signed
+		// Signed
+
 		// page 33, top
 		using U = std::make_unsigned_t<T>;
 

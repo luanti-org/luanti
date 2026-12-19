@@ -292,6 +292,7 @@ add_subdirectory(lib/lstrpack)
 add_subdirectory(lib/sha256)
 
 if(BUILD_UNITTESTS OR BUILD_BENCHMARKS)
+	set(CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER TRUE)
 	add_subdirectory(lib/catch2)
 endif()
 
