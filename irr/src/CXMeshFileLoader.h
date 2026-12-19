@@ -7,42 +7,31 @@
 #include "IMeshLoader.h"
 #include "irrArray.h"
 #include "irrString.h"
+#include "irr_ptr.h"
 #include "S3DVertex.h"
+#include "SMaterial.h"
 #include "SkinnedMesh.h"
-#include "os.h"
 
-#include <algorithm>
-#include <cstring>
+#include <array>
+#include <memory> // std::unique_ptr
+#include <string>
 
-namespace io
-{
-class IReadFile;
-} // end namespace io
 namespace scene
 {
+class ISceneManager;
 
-//! Meshloader capable of loading .x meshes.
-//! See https://paulbourke.net/dataformats/directx/ for a specification.
-class CXMeshFileLoader : public IMeshLoader
+
+class CXMeshReader
 {
 public:
-	//! Constructor
-	CXMeshFileLoader(scene::ISceneManager *smgr);
+	IAnimatedMesh *createMesh(io::IReadFile *file);
 
-	//! returns true if the file maybe is able to be loaded by this class
-	//! based on the file extension (e.g. ".cob")
-	bool isALoadableFileExtension(const io::path &filename) const override;
-
-	//! creates/loads an animated mesh from the file.
-	//! \return Pointer to the created mesh. Returns 0 if loading failed.
-	//! If you no longer need the mesh, you should call IAnimatedMesh::drop().
-	//! See IReferenceCounted::drop() for more information.
-	IAnimatedMesh *createMesh(io::IReadFile *file) override;
-
+private:
 	struct SXMesh
 	{
-		SXMesh() :
-				MaxSkinWeightsPerVertex(0), MaxSkinWeightsPerFace(0), BoneCount(0), AttachedJointID(-1), HasSkinning(false), HasVertexColors(false) {}
+		SXMesh();
+		~SXMesh();
+
 		// this mesh contains triangulated texture data.
 		// because in an .x file, faces can be made of more than 3
 		// vertices, the indices data structure is triangulated during the
@@ -53,20 +42,26 @@ public:
 
 		core::stringc Name;
 
-		u32 MaxSkinWeightsPerVertex;
-		u32 MaxSkinWeightsPerFace;
-		u32 BoneCount;
+		u32 MaxSkinWeightsPerVertex = 0;
+		u32 MaxSkinWeightsPerFace = 0;
+		u32 BoneCount = 0;
 
-		core::array<u16> IndexCountPerFace; // default 3, but could be more
+		/// Count of indices and materials (optional) per face (similar to OpenGL Primitives).
+		/// See Direct3D9 documentation on 'template MeshFace' and 'template Mesh'.
+		/// Value is often 3 (-> triangle), but can be more (-> polygon).
+		core::array<u16> IndexCountPerFace;
 
-		core::array<scene::SSkinMeshBuffer *> Buffers;
+		/// One buffer for each `video::SMaterial` in `Materials`
+		std::vector<irr_ptr<scene::SSkinMeshBuffer>> Buffers;
 
 		core::array<video::S3DVertex> Vertices;
 		core::array<core::vector2df> TCoords2;
 
+		/// Triplets (batches of 3) indices for each triangle, index in `Vertices`.
 		core::array<u32> Indices;
 
-		core::array<u32> FaceMaterialIndices; // index of material for each face
+		/// Index for `Materials` for each triangle. Size: `Indices.size() / 3`
+		core::array<u32> FaceMaterialIndices;
 
 		core::array<video::SMaterial> Materials; // material array
 
@@ -77,13 +72,12 @@ public:
 		};
 		std::vector<Weight> Weights;
 
-		s32 AttachedJointID;
+		s32 AttachedJointID = -1;
 
-		bool HasSkinning;
-		bool HasVertexColors;
+		bool HasSkinning = false;
+		bool HasVertexColors = false;
 	};
 
-private:
 	bool load(io::IReadFile *file);
 
 	bool readFileIntoMemory(io::IReadFile *file);
@@ -148,6 +142,10 @@ private:
 	//! checks for two following semicolons, returns false if they are not there
 	bool checkForTwoFollowingSemicolons();
 
+	/// Returns `true` if `datasize` matches `chunksize * VertexCount`.
+	bool checkDataSizeByVertices(const SXMesh &mesh, const core::stringc &objectName,
+			u32 datasize, u16 chunksize) const;
+
 	//! reads a x file style string
 	bool getNextTokenAsString(core::stringc &out);
 
@@ -207,24 +205,42 @@ private:
 	/// Mapping from joint ID to index in joint keys
 	std::vector<std::optional<u16>> JointKeysIdx;
 
-	c8 *Buffer;
-	const c8 *P;
-	c8 *End;
+	std::vector<c8> Buffer;
+	const c8 *P = nullptr;
+	const c8 *End = nullptr;
 	// counter for number arrays in binary format
-	u32 BinaryNumCount;
-	u32 Line;
-	io::path FilePath;
+	u32 BinaryNumCount = 0;
+	u32 Line = 0;
 
-	bool ErrorState;
+	bool ErrorState = false;
 
-	SkinnedMesh::SJoint *CurFrame;
+	std::vector<std::unique_ptr<SXMesh>> Meshes;
 
-	core::array<SXMesh *> Meshes;
+	u32 MajorVersion = 0;
+	u32 MinorVersion = 0;
+	bool BinaryFormat = false;
+	c8 FloatSize = 0;
+};
 
-	u32 MajorVersion;
-	u32 MinorVersion;
-	bool BinaryFormat;
-	c8 FloatSize;
+
+//! Meshloader capable of loading .x meshes.
+//! See https://learn.microsoft.com/en-us/windows/win32/direct3d9/dx9-graphics-reference-x-file-format
+//! ... and also https://paulbourke.net/dataformats/directx/
+class CXMeshFileLoader : public IMeshLoader
+{
+public:
+	//! Constructor
+	CXMeshFileLoader(scene::ISceneManager *smgr);
+
+	//! returns true if the file maybe is able to be loaded by this class
+	//! based on the file extension (e.g. ".cob")
+	bool isALoadableFileExtension(const io::path &filename) const override;
+
+	//! creates/loads an animated mesh from the file.
+	//! \return Pointer to the created mesh. Returns 0 if loading failed.
+	//! If you no longer need the mesh, you should call IAnimatedMesh::drop().
+	//! See IReferenceCounted::drop() for more information.
+	IAnimatedMesh *createMesh(io::IReadFile *file) override;
 };
 
 } // end namespace scene

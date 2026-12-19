@@ -30,18 +30,7 @@ namespace scene
 {
 
 //! Constructor
-CXMeshFileLoader::CXMeshFileLoader(scene::ISceneManager *smgr) :
-		Buffer(nullptr),
-		P(nullptr),
-		End(nullptr),
-		BinaryNumCount(0),
-		Line(0),
-		ErrorState(false),
-		CurFrame(nullptr),
-		MajorVersion(0),
-		MinorVersion(0),
-		BinaryFormat(false),
-		FloatSize(0)
+CXMeshFileLoader::CXMeshFileLoader(scene::ISceneManager *smgr)
 {}
 
 //! returns true if the file maybe is able to be loaded by this class
@@ -51,11 +40,23 @@ bool CXMeshFileLoader::isALoadableFileExtension(const io::path &filename) const
 	return core::hasFileExtension(filename, "x");
 }
 
+IAnimatedMesh *CXMeshFileLoader::createMesh(io::IReadFile *file)
+{
+	CXMeshReader reader;
+	return reader.createMesh(file);
+}
+
+
+// Known types for irr_ptr<>
+CXMeshReader::SXMesh::SXMesh() {}
+CXMeshReader::SXMesh::~SXMesh() {}
+
+
 //! creates/loads an animated mesh from the file.
 //! \return Pointer to the created mesh. Returns 0 if loading failed.
 //! If you no longer need the mesh, you should call IAnimatedMesh::drop().
 //! See IReferenceCounted::drop() for more information.
-IAnimatedMesh *CXMeshFileLoader::createMesh(io::IReadFile *file)
+IAnimatedMesh *CXMeshReader::createMesh(io::IReadFile *file)
 {
 	if (!file)
 		return nullptr;
@@ -79,30 +80,10 @@ IAnimatedMesh *CXMeshFileLoader::createMesh(io::IReadFile *file)
 	tmpString += "ms";
 	os::Printer::log(tmpString.c_str());
 #endif
-	// Clean up
-
-	MajorVersion = 0;
-	MinorVersion = 0;
-	BinaryFormat = 0;
-	BinaryNumCount = 0;
-	FloatSize = 0;
-	P = 0;
-	End = 0;
-	CurFrame = 0;
-	ErrorState = false;
-	JointKeysIdx.clear();
-
-	delete[] Buffer;
-	Buffer = 0;
-
-	for (u32 i = 0; i < Meshes.size(); ++i)
-		delete Meshes[i];
-	Meshes.clear();
-
 	return res;
 }
 
-bool CXMeshFileLoader::load(io::IReadFile *file)
+bool CXMeshReader::load(io::IReadFile *file)
 {
 	if (!readFileIntoMemory(file))
 		return false;
@@ -110,9 +91,7 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 	if (!parseFile())
 		return false;
 
-	for (u32 n = 0; n < Meshes.size(); ++n) {
-		SXMesh *mesh = Meshes[n];
-
+	for (auto &mesh : Meshes) {
 		// default material if nothing loaded
 		if (!mesh->Materials.size()) {
 			mesh->Materials.push_back(video::SMaterial());
@@ -120,11 +99,12 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 
 		u32 i;
 
-		mesh->Buffers.reallocate(mesh->Materials.size());
+		mesh->Buffers.reserve(mesh->Materials.size());
 		const u32 bufferOffset = AnimatedMesh.getMeshBufferCount();
 		for (i = 0; i < mesh->Materials.size(); ++i) {
-			mesh->Buffers.push_back(AnimatedMesh.addMeshBuffer());
-			mesh->Buffers.getLast()->Material = mesh->Materials[i];
+			auto &ref = mesh->Buffers.emplace_back();
+			ref.grab(AnimatedMesh.addMeshBuffer()); // new buffer shared with `AnimatedMesh`.
+			ref->Material = mesh->Materials[i];
 
 			if (!mesh->HasSkinning) {
 				// Set up rigid animation
@@ -148,43 +128,57 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 			}
 		}
 
-		core::array<u32> verticesLinkIndex;
-		core::array<s16> verticesLinkBuffer;
-		verticesLinkBuffer.set_used(mesh->Vertices.size());
-
-		// init with 0
-		for (i = 0; i < mesh->Vertices.size(); ++i) {
-			// watch out for vertices which are not part of the mesh
-			// they will keep the -1 and can lead to out-of-bounds access
-			verticesLinkBuffer[i] = -1;
-		}
+		/// Constant for unassigned `verticesLinkBuffer` entries.
+		constexpr u16 VERT_BUF_UNSET = UINT16_MAX;
+		/// To ensure that each vertex has exactly one material (=buffer).
+		/// The value is the index in `mesh->Buffer` or `VERT_BUF_UNSET` if unassigned.
+		std::vector<u16> verticesLinkBuffer(mesh->Vertices.size(), VERT_BUF_UNSET);
 
 		bool warned = false;
 		// store meshbuffer number per vertex
 		for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
+			const auto mat_index = mesh->FaceMaterialIndices[i];
+			assert(mat_index <= mesh->Materials.size());
+			// ^ Ensured by `parseDataObjectMeshMaterialList`
+
 			for (u32 id = i * 3 + 0; id <= i * 3 + 2; ++id) {
-				if ((verticesLinkBuffer[mesh->Indices[id]] != -1) && (verticesLinkBuffer[mesh->Indices[id]] != (s16)mesh->FaceMaterialIndices[i])) {
+				u32 &vert_i = mesh->Indices[id];
+				auto mat_i_ck = verticesLinkBuffer[vert_i];
+				if (mat_i_ck == VERT_BUF_UNSET) {
+					// Vertex not seen before -> assign material index.
+					verticesLinkBuffer[vert_i] = mat_index;
+				} else if (mat_i_ck != (u16)mat_index) {
 					if (!warned) {
 						os::Printer::log("X loader", "Duplicated vertex, animation might be corrupted.", ELL_WARNING);
 						warned = true;
 					}
-					const u32 tmp = mesh->Vertices.size();
-					mesh->Vertices.push_back(mesh->Vertices[mesh->Indices[id]]);
-					mesh->Indices[id] = tmp;
-					verticesLinkBuffer.set_used(mesh->Vertices.size());
+					// Copy (duplicate) to back
+					mesh->Vertices.push_back(mesh->Vertices[vert_i]);
+					vert_i = mesh->Vertices.size() - 1;
+					verticesLinkBuffer.push_back(mat_index);
 				}
-				verticesLinkBuffer[mesh->Indices[id]] = mesh->FaceMaterialIndices[i];
 			}
 		}
 
+		assert(mesh->Vertices.size() == verticesLinkBuffer.size());
+		assert(mesh->Vertices.size() >= mesh->FaceMaterialIndices.size());
+
+		/// Constant for unassigned `verticesLinkIndex` entries.
+		constexpr u32 INDEX_BUF_UNSET = UINT32_MAX;
+		/// Ensure we have exactly one index per vertex (due to triangulation).
+		/// The value is the index in `mesh->Vertices` or `INDEX_BUF_UNSET` if unassigned.
+		std::vector<u32> verticesLinkIndex;
+
 		if (mesh->FaceMaterialIndices.size() != 0) {
 			// store vertices in buffers and remember relation in verticesLinkIndex
-			u32 *vCountArray = new u32[mesh->Buffers.size()];
-			memset(vCountArray, 0, mesh->Buffers.size() * sizeof(u32));
+			std::vector<u32> vCountArray(mesh->Buffers.size(), 0);
 			// count vertices in each buffer and reallocate
 			for (i = 0; i < mesh->Vertices.size(); ++i) {
-				if (verticesLinkBuffer[i] != -1)
-					++vCountArray[verticesLinkBuffer[i]];
+				auto buf_i = verticesLinkBuffer[i];
+				if (buf_i == VERT_BUF_UNSET)
+					continue;
+
+				++vCountArray[buf_i];
 			}
 			if (mesh->TCoords2.size()) {
 				for (i = 0; i != mesh->Buffers.size(); ++i) {
@@ -196,13 +190,13 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 					mesh->Buffers[i]->Vertices_Standard->Data.reserve(vCountArray[i]);
 			}
 
-			verticesLinkIndex.set_used(mesh->Vertices.size());
+			verticesLinkIndex.resize(mesh->Vertices.size(), INDEX_BUF_UNSET);
 			// actually store vertices
 			for (i = 0; i < mesh->Vertices.size(); ++i) {
 				// if a vertex is missing for some reason, just skip it
-				if (verticesLinkBuffer[i] == -1)
+				if (verticesLinkBuffer[i] == VERT_BUF_UNSET)
 					continue;
-				scene::SSkinMeshBuffer *buffer = mesh->Buffers[verticesLinkBuffer[i]];
+				scene::SSkinMeshBuffer *buffer = mesh->Buffers[verticesLinkBuffer[i]].get();
 
 				if (mesh->TCoords2.size()) {
 					verticesLinkIndex[i] = buffer->Vertices_2TCoords->getCount();
@@ -217,15 +211,16 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 			}
 
 			// count indices per buffer and reallocate
-			memset(vCountArray, 0, mesh->Buffers.size() * sizeof(u32));
+			vCountArray.clear();
+			vCountArray.resize(mesh->Buffers.size(), 0);
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i)
 				++vCountArray[mesh->FaceMaterialIndices[i]];
 			for (i = 0; i != mesh->Buffers.size(); ++i)
 				mesh->Buffers[i]->Indices->Data.reserve(vCountArray[i]);
-			delete[] vCountArray;
+
 			// create indices per buffer
 			for (i = 0; i < mesh->FaceMaterialIndices.size(); ++i) {
-				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]];
+				scene::SSkinMeshBuffer *buffer = mesh->Buffers[mesh->FaceMaterialIndices[i]].get();
 				for (u32 id = i * 3 + 0; id != i * 3 + 3; ++id) {
 					buffer->Indices->Data.push_back(verticesLinkIndex[mesh->Indices[id]]);
 				}
@@ -239,11 +234,20 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 				os::Printer::log("X loader: Weight id out of range", ELL_WARNING);
 				continue;
 			}
-
-			u16 buf_id = verticesLinkBuffer[id] + bufferOffset;
 			u32 vert_id = verticesLinkIndex[id];
+			if (vert_id == INDEX_BUF_UNSET) {
+				os::Printer::log("X loader: Missing index for vertex", ELL_WARNING);
+				continue;
+			}
+
+			assert(id < verticesLinkBuffer.size());
+			u64 buf_id = verticesLinkBuffer[id] + bufferOffset;
+			if (buf_id >= UINT16_MAX) {
+				os::Printer::log("X loader: Buffer ID out of range", ELL_WARNING);
+				continue;
+			}
 			auto *joint = AnimatedMesh.getJoints()[weight.joint_id];
-			AnimatedMesh.addWeight(joint, buf_id, vert_id, weight.strength);
+			AnimatedMesh.addWeight(joint, (u16)buf_id, vert_id, weight.strength);
 		}
 	}
 
@@ -251,28 +255,27 @@ bool CXMeshFileLoader::load(io::IReadFile *file)
 }
 
 //! Reads file into memory
-bool CXMeshFileLoader::readFileIntoMemory(io::IReadFile *file)
+bool CXMeshReader::readFileIntoMemory(io::IReadFile *file)
 {
 	const long size = file->getSize();
-	if (size < 12) {
+	if (size < 16) { // length of first line
 		os::Printer::log("X File is too small.", ELL_WARNING);
 		return false;
 	}
 
-	Buffer = new c8[size + 1];
-	Buffer[size] = 0x0; // null-terminate
+	Buffer.resize(size + 1); // null-terminate
 
 	//! read all into memory
-	if (file->read(Buffer, size) != static_cast<size_t>(size)) {
+	if (file->read(Buffer.data(), size) != static_cast<size_t>(size)) {
 		os::Printer::log("Could not read from x file.", ELL_WARNING);
 		return false;
 	}
 
 	Line = 1;
-	End = Buffer + size;
+	End = Buffer.data() + size;
 
 	//! check header "xof "
-	if (strncmp(Buffer, "xof ", 4) != 0) {
+	if (strncmp(Buffer.data(), "xof ", 4) != 0) {
 		os::Printer::log("Not an x file, wrong header.", ELL_WARNING);
 		return false;
 	}
@@ -317,7 +320,7 @@ bool CXMeshFileLoader::readFileIntoMemory(io::IReadFile *file)
 }
 
 //! Parses the file
-bool CXMeshFileLoader::parseFile()
+bool CXMeshReader::parseFile()
 {
 	while (parseDataObject()) {
 		// loop
@@ -327,7 +330,7 @@ bool CXMeshFileLoader::parseFile()
 }
 
 //! Parses the next Data object in the file
-bool CXMeshFileLoader::parseDataObject()
+bool CXMeshReader::parseDataObject()
 {
 	core::stringc objectName = getNextToken();
 
@@ -345,8 +348,7 @@ bool CXMeshFileLoader::parseDataObject()
 		return parseDataObjectFrame(0);
 	} else if (objectName == "Mesh") {
 		// some meshes have no frames at all
-		SXMesh *mesh = new SXMesh;
-		Meshes.push_back(mesh);
+		auto &mesh = Meshes.emplace_back(new SXMesh());
 		return parseDataObjectMesh(*mesh);
 	} else if (objectName == "AnimationSet") {
 		return parseDataObjectAnimationSet();
@@ -364,7 +366,7 @@ bool CXMeshFileLoader::parseDataObject()
 	return parseUnknownDataObject();
 }
 
-bool CXMeshFileLoader::parseDataObjectTemplate()
+bool CXMeshReader::parseDataObjectTemplate()
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading template", ELL_DEBUG);
@@ -397,7 +399,7 @@ bool CXMeshFileLoader::parseDataObjectTemplate()
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectFrame(SkinnedMesh::SJoint *Parent)
+bool CXMeshReader::parseDataObjectFrame(SkinnedMesh::SJoint *Parent)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading frame", ELL_DEBUG);
@@ -468,16 +470,8 @@ bool CXMeshFileLoader::parseDataObjectFrame(SkinnedMesh::SJoint *Parent)
 				return false;
 			joint->transform = matrix;
 		} else if (objectName == "Mesh") {
-			/*
-			frame.Meshes.push_back(SXMesh());
-			if (!parseDataObjectMesh(frame.Meshes.getLast()))
-				return false;
-			*/
-			SXMesh *mesh = new SXMesh;
-
+			auto &mesh = Meshes.emplace_back(new SXMesh());
 			mesh->AttachedJointID = JointID;
-
-			Meshes.push_back(mesh);
 
 			if (!parseDataObjectMesh(*mesh))
 				return false;
@@ -491,7 +485,7 @@ bool CXMeshFileLoader::parseDataObjectFrame(SkinnedMesh::SJoint *Parent)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectTransformationMatrix(core::matrix4 &mat)
+bool CXMeshReader::parseDataObjectTransformationMatrix(core::matrix4 &mat)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading Transformation Matrix", ELL_DEBUG);
@@ -519,7 +513,7 @@ bool CXMeshFileLoader::parseDataObjectTransformationMatrix(core::matrix4 &mat)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectMesh(SXMesh &mesh)
 {
 	core::stringc name;
 
@@ -536,6 +530,7 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 	os::Printer::log("CXFileReader: Reading mesh", name.c_str(), ELL_DEBUG);
 #endif
 
+	// https://learn.microsoft.com/en-us/windows/win32/direct3d9/mesh
 	// read vertex count
 	const u32 nVertices = readInt();
 
@@ -565,8 +560,8 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 	core::array<u32> polygonfaces;
 	u32 currentIndex = 0;
 
-	for (u32 k = 0; k < nFaces; ++k) {
-		const u32 fcnt = readInt();
+	for (u32 k = 0; k < nFaces; ++k) { // for each 'MeshFace'
+		const u32 fcnt = readInt(); // 'nFaceVertexIndices'
 
 		if (fcnt != 3) {
 			if (fcnt < 3) {
@@ -590,6 +585,7 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 			for (u32 f = 0; f < fcnt; ++f)
 				polygonfaces[f] = readInt();
 
+			// Unwind, similar to GL_TRIANGLE_STRIP --> GL_TRIANGLES
 			for (u32 jk = 0; jk < triangles; ++jk) {
 				mesh.Indices[currentIndex++] = polygonfaces[0];
 				mesh.Indices[currentIndex++] = polygonfaces[jk + 1];
@@ -667,41 +663,52 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 			//                  1/2;0;5;0 == 1st uv coord
 			// and              1/2;0;5;1 == 2nd uv coord
 			// type==2 is 3xf32, type==1 is 2xf32
-			u32 j;
-			const u32 dcnt = readInt();
-			u16 size = 0;
+
+			// https://learn.microsoft.com/en-us/windows/win32/direct3d9/decldata
+			const u32 dcnt = readInt(); // 'nElements'
+
+			u16 size = 0; ///< Chunk size in `data`, in bytes
+
+			// Offsets in the chunk. -1 = N/A
 			s16 normalpos = -1;
 			s16 uvpos = -1;
 			s16 uv2pos = -1;
 			s16 tangentpos = -1;
 			s16 binormalpos = -1;
-			s16 normaltype = -1;
-			s16 uvtype = -1;
-			s16 uv2type = -1;
-			s16 tangenttype = -1;
-			s16 binormaltype = -1;
+			// Data type found at each offset. -1 = N/A
+			enum D3DDECLTYPE {
+				D3DDECLTYPE_none = -1,
+				D3DDECLTYPE_FLOAT2 = 1,
+				D3DDECLTYPE_FLOAT3 = 2,
+			};
+			s16
+				normaltype   = D3DDECLTYPE_none,
+				uvtype       = D3DDECLTYPE_none,
+				uv2type      = D3DDECLTYPE_none,
+				tangenttype  = D3DDECLTYPE_none,
+				binormaltype = D3DDECLTYPE_none;
 
 			(void)tangentpos;   // disable unused variable warnings
 			(void)binormalpos;  // disable unused variable warnings
 			(void)tangenttype;  // disable unused variable warnings
 			(void)binormaltype; // disable unused variable warnings
 
-			for (j = 0; j < dcnt; ++j) {
+			for (u32 j = 0; j < dcnt; ++j) {
 				const u32 type = readInt();
 				// const u32 tesselator = readInt();
-				readInt();
-				const u32 semantics = readInt();
-				const u32 index = readInt();
-				switch (semantics) {
+				readInt(); // D3DDECLMETHOD 'Method'
+				const u32 usage = readInt(); // D3DDECLUSAGE 'Usage'
+				const u32 usageindex = readInt(); // 'UsageIndex'
+				switch (usage) {
 				case 3:
 					normalpos = size;
 					normaltype = type;
 					break;
-				case 5:
-					if (index == 0) {
+				case 5: // D3DDECLUSAGE_TEXCOORD
+					if (usageindex == 0) {
 						uvpos = size;
 						uvtype = type;
-					} else if (index == 1) {
+					} else if (usageindex == 1) {
 						uv2pos = size;
 						uv2type = type;
 					}
@@ -721,10 +728,10 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 				case 0:
 					size += 4;
 					break;
-				case 1:
+				case D3DDECLTYPE_FLOAT2:
 					size += 8;
 					break;
-				case 2:
+				case D3DDECLTYPE_FLOAT3:
 					size += 12;
 					break;
 				case 3:
@@ -766,8 +773,8 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 				}
 			}
 			const u32 datasize = readInt();
-			u32 *data = new u32[datasize];
-			for (j = 0; j < datasize; ++j)
+			std::vector<u32> data(datasize);
+			for (u32 j = 0; j < datasize; ++j)
 				data[j] = readInt();
 
 			if (!checkForOneFollowingSemicolons()) {
@@ -777,43 +784,48 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 			if (!checkForClosingBrace()) {
 				os::Printer::log("No closing brace in DeclData.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
-				delete[] data;
 				SET_ERR_AND_RETURN();
 			}
-			u8 *dataptr = (u8 *)data;
-			if ((uv2pos != -1) && (uv2type == 1))
+			if (!checkDataSizeByVertices(mesh, objectName, datasize, size))
+				SET_ERR_AND_RETURN();
+
+			const u8 *dataptr = (const u8 *)data.data();
+			if ((uv2pos != -1) && (uv2type == D3DDECLTYPE_FLOAT2))
 				mesh.TCoords2.reallocate(mesh.Vertices.size());
-			for (j = 0; j < mesh.Vertices.size(); ++j) {
-				if ((normalpos != -1) && (normaltype == 2))
+			for (u32 j = 0; j < mesh.Vertices.size(); ++j) {
+				if ((normalpos != -1) && (normaltype == D3DDECLTYPE_FLOAT3))
 					mesh.Vertices[j].Normal.set(*((core::vector3df *)(dataptr + normalpos)));
-				if ((uvpos != -1) && (uvtype == 1))
+				if ((uvpos != -1) && (uvtype == D3DDECLTYPE_FLOAT2))
 					mesh.Vertices[j].TCoords.set(*((core::vector2df *)(dataptr + uvpos)));
-				if ((uv2pos != -1) && (uv2type == 1))
+				if ((uv2pos != -1) && (uv2type == D3DDECLTYPE_FLOAT2))
 					mesh.TCoords2.push_back(*((core::vector2df *)(dataptr + uv2pos)));
 				dataptr += size;
 			}
-			delete[] data;
 		} else if (objectName == "FVFData") {
 			if (!readHeadOfDataObject()) {
 				os::Printer::log("No starting brace in FVFData found.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
 				SET_ERR_AND_RETURN();
 			}
-			const u32 dataformat = readInt();
-			const u32 datasize = readInt();
-			u32 *data = new u32[datasize];
+			const u32 dataformat = readInt(); // 'dwFVF'
+			const u32 datasize = readInt(); // 'nDWords'
+			std::vector<u32> data(datasize);
 			for (u32 j = 0; j < datasize; ++j)
 				data[j] = readInt();
+
 			if (dataformat & 0x102) { // 2nd uv set
 				mesh.TCoords2.reallocate(mesh.Vertices.size());
-				u8 *dataptr = (u8 *)data;
 				const u32 size = ((dataformat >> 8) & 0xf) * sizeof(core::vector2df);
+
+				if (!checkDataSizeByVertices(mesh, objectName, datasize, size))
+					SET_ERR_AND_RETURN();
+
+				const u8 *dataptr = (const u8 *)data.data();
 				for (u32 j = 0; j < mesh.Vertices.size(); ++j) {
 					mesh.TCoords2.push_back(*((core::vector2df *)(dataptr)));
 					dataptr += size;
 				}
 			}
-			delete[] data;
 			if (!checkForOneFollowingSemicolons()) {
 				os::Printer::log("No finishing semicolon in FVFData found.", ELL_WARNING);
 				os::Printer::log("Line", core::stringc(Line).c_str(), ELL_WARNING);
@@ -841,7 +853,7 @@ bool CXMeshFileLoader::parseDataObjectMesh(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectSkinWeights(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectSkinWeights(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading mesh skin weights", ELL_DEBUG);
@@ -913,7 +925,7 @@ bool CXMeshFileLoader::parseDataObjectSkinWeights(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectSkinMeshHeader(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectSkinMeshHeader(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading skin mesh header", ELL_DEBUG);
@@ -941,7 +953,7 @@ bool CXMeshFileLoader::parseDataObjectSkinMeshHeader(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectMeshNormals(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectMeshNormals(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading mesh normals", ELL_DEBUG);
@@ -1013,6 +1025,7 @@ bool CXMeshFileLoader::parseDataObjectMeshNormals(SXMesh &mesh)
 			for (u32 h = 0; h < fcnt; ++h)
 				polygonfaces[h] = readInt();
 
+			// Unwind, similar to GL_TRIANGLE_STRIP --> GL_TRIANGLES
 			for (u32 jk = 0; jk < triangles; ++jk) {
 				set_normal(polygonfaces[0]);
 				set_normal(polygonfaces[jk + 1]);
@@ -1035,7 +1048,7 @@ bool CXMeshFileLoader::parseDataObjectMeshNormals(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectMeshTextureCoords(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectMeshTextureCoords(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading mesh texture coordinates", ELL_DEBUG);
@@ -1071,7 +1084,7 @@ bool CXMeshFileLoader::parseDataObjectMeshTextureCoords(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectMeshVertexColors(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectMeshVertexColors(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading mesh vertex colors", ELL_DEBUG);
@@ -1110,7 +1123,7 @@ bool CXMeshFileLoader::parseDataObjectMeshVertexColors(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectMeshMaterialList(SXMesh &mesh)
+bool CXMeshReader::parseDataObjectMeshMaterialList(SXMesh &mesh)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading mesh material list", ELL_DEBUG);
@@ -1189,7 +1202,7 @@ bool CXMeshFileLoader::parseDataObjectMeshMaterialList(SXMesh &mesh)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectAnimationSet()
+bool CXMeshReader::parseDataObjectAnimationSet()
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: Reading animation set", ELL_DEBUG);
@@ -1225,7 +1238,7 @@ bool CXMeshFileLoader::parseDataObjectAnimationSet()
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectAnimationTicksPerSecond()
+bool CXMeshReader::parseDataObjectAnimationTicksPerSecond()
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading AnimationTicksPerSecond", ELL_DEBUG);
@@ -1254,7 +1267,7 @@ bool CXMeshFileLoader::parseDataObjectAnimationTicksPerSecond()
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectAnimation()
+bool CXMeshReader::parseDataObjectAnimation()
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading animation", ELL_DEBUG);
@@ -1326,7 +1339,7 @@ bool CXMeshFileLoader::parseDataObjectAnimation()
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectAnimationKey(SkinnedMesh::Keys &keys)
+bool CXMeshReader::parseDataObjectAnimationKey(SkinnedMesh::Keys &keys)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading animation key", ELL_DEBUG);
@@ -1467,7 +1480,7 @@ bool CXMeshFileLoader::parseDataObjectAnimationKey(SkinnedMesh::Keys &keys)
 	return true;
 }
 
-bool CXMeshFileLoader::parseDataObjectTextureFilename(core::stringc &texturename)
+bool CXMeshReader::parseDataObjectTextureFilename(core::stringc &texturename)
 {
 #ifdef _XREADER_DEBUG
 	os::Printer::log("CXFileReader: reading texture filename", ELL_DEBUG);
@@ -1494,7 +1507,7 @@ bool CXMeshFileLoader::parseDataObjectTextureFilename(core::stringc &texturename
 	return true;
 }
 
-bool CXMeshFileLoader::parseUnknownDataObject()
+bool CXMeshReader::parseUnknownDataObject()
 {
 	// find opening delimiter
 	while (true) {
@@ -1527,13 +1540,13 @@ bool CXMeshFileLoader::parseUnknownDataObject()
 }
 
 //! checks for closing curly brace, returns false if not there
-bool CXMeshFileLoader::checkForClosingBrace()
+bool CXMeshReader::checkForClosingBrace()
 {
 	return (getNextToken() == "}");
 }
 
 //! checks for one following semicolon, returns false if not there
-bool CXMeshFileLoader::checkForOneFollowingSemicolons()
+bool CXMeshReader::checkForOneFollowingSemicolons()
 {
 	if (BinaryFormat)
 		return true;
@@ -1547,7 +1560,7 @@ bool CXMeshFileLoader::checkForOneFollowingSemicolons()
 }
 
 //! checks for two following semicolons, returns false if they are not there
-bool CXMeshFileLoader::checkForTwoFollowingSemicolons()
+bool CXMeshReader::checkForTwoFollowingSemicolons()
 {
 	if (BinaryFormat)
 		return true;
@@ -1562,10 +1575,27 @@ bool CXMeshFileLoader::checkForTwoFollowingSemicolons()
 	return true;
 }
 
+bool CXMeshReader::checkDataSizeByVertices(const SXMesh &mesh,
+		const core::stringc &objectName, u32 datasize, u16 chunksize) const
+{
+	if (chunksize == 0 || datasize / chunksize != mesh.Vertices.size()) {
+		char buf[200];
+		snprintf_irr(buf, sizeof(buf),
+			"Line %d: %s data length mismatch."
+			" Expected=%u, Got=%u",
+			Line, objectName.c_str(),
+			chunksize * mesh.Vertices.size(), datasize
+		);
+		os::Printer::log(buf, ELL_WARNING);
+		return false;
+	}
+	return true;
+}
+
 //! reads header of dataobject including the opening brace.
 //! returns false if error happened, and writes name of object
 //! if there is one
-bool CXMeshFileLoader::readHeadOfDataObject(core::stringc *outname)
+bool CXMeshReader::readHeadOfDataObject(core::stringc *outname)
 {
 	core::stringc nameOrBrace = getNextToken();
 	if (nameOrBrace != "{") {
@@ -1580,7 +1610,7 @@ bool CXMeshFileLoader::readHeadOfDataObject(core::stringc *outname)
 }
 
 //! returns next parseable token. Returns empty string if no token there
-core::stringc CXMeshFileLoader::getNextToken()
+core::stringc CXMeshReader::getNextToken()
 {
 	core::stringc s;
 
@@ -1698,7 +1728,7 @@ core::stringc CXMeshFileLoader::getNextToken()
 
 //! places pointer to next begin of a token, which must be a number,
 // and ignores comments
-void CXMeshFileLoader::findNextNoneWhiteSpaceNumber()
+void CXMeshReader::findNextNoneWhiteSpaceNumber()
 {
 	if (BinaryFormat)
 		return;
@@ -1714,7 +1744,7 @@ void CXMeshFileLoader::findNextNoneWhiteSpaceNumber()
 }
 
 // places pointer to next begin of a token, and ignores comments
-void CXMeshFileLoader::findNextNoneWhiteSpace()
+void CXMeshReader::findNextNoneWhiteSpace()
 {
 	if (BinaryFormat)
 		return;
@@ -1738,7 +1768,7 @@ void CXMeshFileLoader::findNextNoneWhiteSpace()
 }
 
 //! reads a x file style string
-bool CXMeshFileLoader::getNextTokenAsString(core::stringc &out)
+bool CXMeshReader::getNextTokenAsString(core::stringc &out)
 {
 	if (BinaryFormat) {
 		out = getNextToken();
@@ -1768,7 +1798,7 @@ bool CXMeshFileLoader::getNextTokenAsString(core::stringc &out)
 	return true;
 }
 
-void CXMeshFileLoader::readUntilEndOfLine()
+void CXMeshReader::readUntilEndOfLine()
 {
 	if (BinaryFormat)
 		return;
@@ -1784,7 +1814,7 @@ void CXMeshFileLoader::readUntilEndOfLine()
 	}
 }
 
-u32 CXMeshFileLoader::readInt()
+u32 CXMeshReader::readInt()
 {
 	if (BinaryFormat) {
 		if (!BinaryNumCount) {
@@ -1805,7 +1835,7 @@ u32 CXMeshFileLoader::readInt()
 	}
 }
 
-f32 CXMeshFileLoader::readFloat()
+f32 CXMeshReader::readFloat()
 {
 	if (BinaryFormat) {
 		if (!BinaryNumCount) {
@@ -1825,7 +1855,7 @@ f32 CXMeshFileLoader::readFloat()
 	return ftmp;
 }
 
-core::stringc CXMeshFileLoader::readBinString()
+core::stringc CXMeshReader::readBinString()
 {
 	auto len = readBinNum<u32>();
 	if (eof())
@@ -1837,7 +1867,7 @@ core::stringc CXMeshFileLoader::readBinString()
 }
 
 // read 2-dimensional vector. Stops at semicolon after second value for text file format
-bool CXMeshFileLoader::readVector2(core::vector2df &vec)
+bool CXMeshReader::readVector2(core::vector2df &vec)
 {
 	vec.X = readFloat();
 	vec.Y = readFloat();
@@ -1845,7 +1875,7 @@ bool CXMeshFileLoader::readVector2(core::vector2df &vec)
 }
 
 // read 3-dimensional vector. Stops at semicolon after third value for text file format
-bool CXMeshFileLoader::readVector3(core::vector3df &vec)
+bool CXMeshReader::readVector3(core::vector3df &vec)
 {
 	vec.X = readFloat();
 	vec.Y = readFloat();
@@ -1854,7 +1884,7 @@ bool CXMeshFileLoader::readVector3(core::vector3df &vec)
 }
 
 // read color without alpha value. Stops after second semicolon after blue value
-bool CXMeshFileLoader::readRGB(video::SColor &color)
+bool CXMeshReader::readRGB(video::SColor &color)
 {
 	video::SColorf tmpColor;
 	tmpColor.r = readFloat();
@@ -1865,7 +1895,7 @@ bool CXMeshFileLoader::readRGB(video::SColor &color)
 }
 
 // read color with alpha value. Stops after second semicolon after blue value
-bool CXMeshFileLoader::readRGBA(video::SColor &color)
+bool CXMeshReader::readRGBA(video::SColor &color)
 {
 	video::SColorf tmpColor;
 	tmpColor.r = readFloat();
@@ -1877,14 +1907,14 @@ bool CXMeshFileLoader::readRGBA(video::SColor &color)
 }
 
 // read matrix from list of floats
-bool CXMeshFileLoader::readMatrix(core::matrix4 &mat)
+bool CXMeshReader::readMatrix(core::matrix4 &mat)
 {
 	for (u32 i = 0; i < 16; ++i)
 		mat[i] = readFloat();
 	return checkForOneFollowingSemicolons();
 }
 
-SkinnedMesh::SJoint *CXMeshFileLoader::addJoint(SkinnedMesh::SJoint *parent, std::string name)
+SkinnedMesh::SJoint *CXMeshReader::addJoint(SkinnedMesh::SJoint *parent, std::string name)
 {
 	auto *joint = AnimatedMesh.addJoint(parent);
 	joint->Name = std::move(name);
@@ -1892,7 +1922,7 @@ SkinnedMesh::SJoint *CXMeshFileLoader::addJoint(SkinnedMesh::SJoint *parent, std
 	return joint;
 }
 
-void CXMeshFileLoader::addKeys(u16 joint_id, SkinnedMesh::Keys &&keys)
+void CXMeshReader::addKeys(u16 joint_id, SkinnedMesh::Keys &&keys)
 {
 	auto &animation = AnimatedMesh.getSingleAnimation();
 	auto &joint_keys_idx = JointKeysIdx.at(joint_id);
