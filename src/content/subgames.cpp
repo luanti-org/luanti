@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2013 celeron55, Perttu Ahola <celeron55@gmail.com>
 
-#include <common/c_internal.h>
+#include "common/c_internal.h"
 #include "content/subgames.h"
 #include "constants.h"
 #include "porting.h"
@@ -13,6 +13,7 @@
 #include "map_settings_manager.h"
 #include "util/string.h"
 #include "exceptions.h"
+#include <memory>
 
 // The maximum number of identical world names allowed
 #define MAX_WORLD_NAMES 100
@@ -25,8 +26,10 @@ namespace
 
 bool getGameConfig(const std::string &game_path, Settings &conf)
 {
-	std::string conf_path = game_path + DIR_DELIM + "minetest.conf";
-	return conf.readConfigFile(conf_path.c_str());
+	std::string conf_path = game_path + DIR_DELIM "minetest.conf";
+	bool ok = conf.readConfigFile(conf_path.c_str());
+	conf.removeSecureSettings();
+	return ok;
 }
 
 // Keep in sync with pkgmgr.lua, `pkgmgr.normalize_game_id()`.
@@ -390,19 +393,19 @@ void loadGameConfAndInitWorld(const std::string &path, const std::string &name,
 	}
 
 	Settings *game_settings = Settings::getLayer(SL_GAME);
-	const bool new_game_settings = (game_settings == nullptr);
-	if (new_game_settings) {
-		// Called by main-menu without a Server instance running
-		// -> create and free manually
-		game_settings = Settings::createLayer(SL_GAME);
+	std::unique_ptr<Settings> game_settings_raii;
+	if (!game_settings) {
+		// We were called by the main menu, so create temporary game settings
+		game_settings_raii.reset(Settings::createLayer(SL_GAME));
+		game_settings = game_settings_raii.get();
 	}
 
 	getGameConfig(gamespec.path, *game_settings);
-	game_settings->removeSecureSettings();
 
 	infostream << "Initializing world at " << final_path << std::endl;
 
-	fs::CreateAllDirs(final_path);
+	if (!fs::CreateAllDirs(final_path))
+		throw BaseException("Failed to create world directory");
 
 	// Create world.mt if does not already exist
 	std::string worldmt_path = final_path + DIR_DELIM "world.mt";
@@ -445,10 +448,6 @@ void loadGameConfAndInitWorld(const std::string &path, const std::string &name,
 		mgr.makeMapgenParams();
 		mgr.saveMapMeta();
 	}
-
-	// The Settings object is no longer needed for created worlds
-	if (new_game_settings)
-		delete game_settings;
 }
 
 std::vector<std::string> getEnvModPaths()
