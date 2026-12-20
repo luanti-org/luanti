@@ -37,7 +37,7 @@ static void testExpected(T a, T b, bool expected_overflow, T expected_result)
 	// If T is a `char` (sized) type, then print it as an s32, otherwise print it as T.
 	using PrintingType = std::conditional_t<sizeof(T) == 1, s32, T>;
 
-	const char* const ty = short_name<T>;
+	const char *const ty = short_name<T>;
 
 	DYNAMIC_SECTION( "testing overflow checks for: " \
 			<< PrintingType(a) << ty << " " << op_name << " " << PrintingType(b) << ty ) {
