@@ -71,11 +71,13 @@ RemoteClient::RemoteClient() :
 {
 }
 
-static LuaEntitySAO *getAttachedObject(PlayerSAO *sao, ServerEnvironment *env)
+static LuaEntitySAO *getAttachedObject(PlayerSAO *sao)
 {
+	sanity_check(sao);
+
 	ServerActiveObject *ao = sao;
-	while (ao->getParent())
-		ao = ao->getParent();
+	while (auto *parent = ao->getParent())
+		ao = parent;
 
 	return ao == sao ? nullptr : dynamic_cast<LuaEntitySAO*>(ao);
 }
@@ -120,8 +122,8 @@ void RemoteClient::GetNextBlocks (
 
 	v3f playerpos = sao->getBasePosition();
 	// if the player is attached, get the velocity from the attached object
-	LuaEntitySAO *lsao = getAttachedObject(sao, env);
-	const v3f &playerspeed = lsao? lsao->getVelocity() : player->getSpeed();
+	LuaEntitySAO *lsao = getAttachedObject(sao);
+	const v3f playerspeed = lsao ? lsao->getVelocity() : player->getSpeed();
 	v3f playerspeeddir(0,0,0);
 	if (playerspeed.getLength() > 1.0f * BS)
 		playerspeeddir = playerspeed / playerspeed.getLength();
