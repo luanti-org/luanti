@@ -291,7 +291,7 @@ void Settings::writeLines(std::ostream &os, u32 tab_depth) const
 
 	// For groups this must be "}" !
 	if (!m_end_tag.empty()) {
-		for (u32 i = 0; i < tab_depth; i++)
+		for (u32 i = 1; i < tab_depth; i++)
 			os << "\t";
 
 		os << m_end_tag << "\n";
@@ -371,7 +371,7 @@ bool Settings::updateConfigObject(std::istream &is, std::ostream &os, u32 tab_de
 				// Remove by skipping
 				was_modified = true;
 				Settings removed_group("}"); // Move 'is' to group end
-				std::stringstream ss;
+				std::ostringstream ss;
 				removed_group.updateConfigObject(is, ss, tab_depth + 1);
 				break;
 			} else {
@@ -389,7 +389,7 @@ bool Settings::updateConfigObject(std::istream &is, std::ostream &os, u32 tab_de
 	if (!line.empty() && is.eof())
 		os << "\n";
 
-	// Add any settings in the object that don't exist in the config file yet
+	// Add any settings in the object that didn't exist in the config file yet
 	for (it = m_settings.begin(); it != m_settings.end(); ++it) {
 		if (present_entries.find(it->first) != present_entries.end())
 			continue;
