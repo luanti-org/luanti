@@ -17,7 +17,7 @@
 #include "filesys.h"
 #include "noise.h"
 #include <cctype>
-#include <set>
+#include <unordered_set>
 #include <algorithm>
 
 // multi-line settings begin and end with this string (on its own line)
@@ -325,7 +325,7 @@ void Settings::printEntry(std::ostream &os, const std::string &name,
 bool Settings::updateConfigObject(std::istream &is, std::ostream &os, u32 tab_depth)
 {
 	SettingEntries::const_iterator it;
-	std::set<std::string> present_entries;
+	std::unordered_set<std::string> present_entries;
 	std::string line, name, value;
 	bool was_modified = false;
 	bool end_found = false;

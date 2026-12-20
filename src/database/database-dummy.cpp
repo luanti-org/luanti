@@ -60,6 +60,8 @@ bool Database_Dummy::loadPlayer(RemotePlayer *player, PlayerSAO *sao)
 {
 	auto lock = std::lock_guard(m_mutex);
 
+	// FIXME: this doesn't actually save anything?!
+
 	return m_player_database.find(player->getName()) != m_player_database.end();
 }
 
