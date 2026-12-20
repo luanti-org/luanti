@@ -23,6 +23,7 @@
 #include "client/renderingengine.h"
 
 #include <queue>
+#include <unordered_set>
 
 namespace {
 	// data structure that groups block meshes by material
@@ -446,7 +447,7 @@ void ClientMap::updateDrawList()
 	};
 
 	// Set of mesh holding blocks, will be transferred to m_drawlist
-	std::set<v3s16> shortlist;
+	std::unordered_set<v3s16> shortlist;
 
 	// Perform occlusion culling to determine visible blocks
 	if (useLoopsCuller()) {
