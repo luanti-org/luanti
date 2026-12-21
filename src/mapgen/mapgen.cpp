@@ -958,8 +958,8 @@ void MapgenBasic::generateDungeons(s16 max_stone_y)
 ////
 
 GenerateNotifier::GenerateNotifier(u32 notify_on,
-	const std::set<u32> *notify_on_deco_ids,
-	const std::set<std::string> *notify_on_custom)
+	const DecoIDSet *notify_on_deco_ids,
+	const StringSet *notify_on_custom)
 {
 	m_notify_on = notify_on;
 	m_notify_on_deco_ids = notify_on_deco_ids;
@@ -987,7 +987,7 @@ bool GenerateNotifier::addDecorationEvent(v3s16 pos, u32 id)
 		return false;
 	// check if data relating to this decoration was requested
 	assert(m_notify_on_deco_ids);
-	if (m_notify_on_deco_ids->find(id) == m_notify_on_deco_ids->cend())
+	if (!CONTAINS(*m_notify_on_deco_ids, id))
 		return false;
 
 	GenNotifyEvent gne;
@@ -1014,16 +1014,18 @@ bool GenerateNotifier::setCustom(const std::string &key, const std::string &valu
 
 
 void GenerateNotifier::getEvents(
-	std::map<std::string, std::vector<v3s16>> &event_map) const
+	std::unordered_map<std::string, std::vector<v3s16>> &event_map) const
 {
+	std::string name;
 	for (auto &gn : m_notify_events) {
 		assert(gn.type != GENNOTIFY_CUSTOM); // never stored in this list
 
-		std::string name = (gn.type == GENNOTIFY_DECORATION) ?
-			"decoration#"+ itos(gn.id) :
-			flagdesc_gennotify[gn.type].name;
+		if (gn.type == GENNOTIFY_DECORATION)
+			name.assign("decoration#").append(itos(gn.id));
+		else
+			name = flagdesc_gennotify[gn.type].name;
 
-		event_map[name].push_back(gn.pos);
+		event_map[std::move(name)].push_back(gn.pos);
 	}
 }
 
