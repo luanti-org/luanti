@@ -8,7 +8,7 @@
 #include "SMaterial.h"
 #include "aabbox3d.h"
 #include "IVertexBuffer.h"
-#include "IIndexBuffer.h"
+#include "IndexBuffer.h"
 #include "EHardwareBufferFlags.h"
 #include "EPrimitiveTypes.h"
 #include <cassert>
@@ -49,13 +49,15 @@ public:
 	virtual const scene::IVertexBuffer *getVertexBuffer() const = 0;
 
 	/// Get the vertex buffer
+	// TODO always non-null, should be a reference
 	virtual scene::IVertexBuffer *getVertexBuffer() = 0;
 
 	/// Get the index buffer
-	virtual const scene::IIndexBuffer *getIndexBuffer() const = 0;
+	// TODO always non-null, should be a reference
+	virtual const scene::IndexBuffer *getIndexBuffer() const = 0;
 
 	/// Get the index buffer
-	virtual scene::IIndexBuffer *getIndexBuffer() = 0;
+	virtual scene::IndexBuffer *getIndexBuffer() = 0;
 
 	//! Get the axis aligned bounding box of this meshbuffer.
 	/** \return Axis aligned bounding box of this buffer. */
@@ -113,23 +115,7 @@ public:
 	/** \return Index type of this buffer. */
 	inline video::E_INDEX_TYPE getIndexType() const
 	{
-		return getIndexBuffer()->getType();
-	}
-
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline const u16 *getIndices() const
-	{
-		assert(getIndexBuffer()->getType() == video::EIT_16BIT);
-		return static_cast<const u16*>(getIndexBuffer()->getData());
-	}
-
-	//! Get access to indices.
-	/** \return Pointer to indices array. */
-	inline u16 *getIndices()
-	{
-		assert(getIndexBuffer()->getType() == video::EIT_16BIT);
-		return static_cast<u16*>(getIndexBuffer()->getData());
+		return getIndexBuffer()->data.getIndexType();
 	}
 
 	//! Get amount of indices in this meshbuffer.
@@ -208,7 +194,7 @@ public:
 	//! Calculate how many geometric primitives are used by this meshbuffer
 	u32 getPrimitiveCount() const
 	{
-		return getIndexBuffer()->getPrimitiveCount(getPrimitiveType());
+		return getIndexBuffer()->data.getPrimitiveCount(getPrimitiveType());
 	}
 
 	//! Calculate size of vertices and indices in memory

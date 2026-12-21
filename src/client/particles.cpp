@@ -584,6 +584,16 @@ ParticleBuffer::ParticleBuffer(ClientEnvironment *env, const video::SMaterial &m
 
 static constexpr u16 quad_indices[] = { 0, 1, 2, 2, 3, 0 };
 
+// Overwrite the six indices of the given quad, either with those that
+// draw it or (if not used) with zeroes.
+static void setQuadIndices(scene::IndexVector &indices, u16 index, bool used)
+{
+	std::visit([&](auto &vec) {
+		for (u16 i = 0; i < 6; i++)
+			vec[6 * index + i] = used ? 4 * index + quad_indices[i] : 0;
+	}, indices.data);
+}
+
 std::optional<u16> ParticleBuffer::allocate()
 {
 	u16 index;
@@ -594,12 +604,10 @@ std::optional<u16> ParticleBuffer::allocate()
 		index = m_free_list.back();
 		m_free_list.pop_back();
 		auto *vertices = static_cast<video::S3DVertex*>(m_mesh_buffer->getVertices());
-		u16 *indices = m_mesh_buffer->getIndices();
 		// reset vertices, because it is only written in Particle::step()
 		for (u16 i = 0; i < 4; i++)
 			vertices[4 * index + i] = video::S3DVertex();
-		for (u16 i = 0; i < 6; i++)
-			indices[6 * index + i] = 4 * index + quad_indices[i];
+		setQuadIndices(m_mesh_buffer->Indices->data, index, true);
 		return index;
 	}
 
@@ -618,9 +626,7 @@ std::optional<u16> ParticleBuffer::allocate()
 void ParticleBuffer::release(u16 index)
 {
 	assert(index < m_count);
-	u16 *indices = m_mesh_buffer->getIndices();
-	for (u16 i = 0; i < 6; i++)
-		indices[6 * index + i] = 0;
+	setQuadIndices(m_mesh_buffer->Indices->data, index, false);
 	m_free_list.push_back(index);
 }
 
@@ -647,12 +653,13 @@ const core::aabbox3df &ParticleBuffer::getBoundingBox() const
 	if (!m_bounding_box_dirty)
 		return m_mesh_buffer->BoundingBox;
 
+	const auto &indices = m_mesh_buffer->Indices->data;
 	core::aabbox3df box{{0, 0, 0}};
 	bool first = true;
 	for (u16 i = 0; i < m_count; i++) {
 		// check if this index is used
 		static_assert(quad_indices[1] != 0);
-		if (m_mesh_buffer->getIndices()[6 * i + 1] == 0)
+		if (indices.get(6 * i + 1) == 0)
 			continue;
 
 		for (u16 j = 0; j < 4; j++) {

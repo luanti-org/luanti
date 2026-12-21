@@ -9,7 +9,7 @@
 #include <unordered_set>
 
 #include "EDriverFeatures.h"
-#include "irrTypes.h"
+#include "irr_types.h"
 #include "os.h"
 
 #include "Common.h"
@@ -181,6 +181,7 @@ public:
 	bool Texture2DArraySupported = false;
 	bool KHRDebugSupported = false;
 	bool RenderToFloatTextureSupported = false;
+	bool Index32BitSupported = false;
 	u32 MaxLabelLength = 0;
 };
 

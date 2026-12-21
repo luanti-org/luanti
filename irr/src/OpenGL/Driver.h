@@ -65,7 +65,7 @@ public:
 	void deleteHardwareBuffer(SHWBufferLink *HWBuffer) override;
 
 	void drawBuffers(const scene::IVertexBuffer *vb,
-		const scene::IIndexBuffer *ib, u32 primCount,
+		const scene::IndexBuffer *ib, u32 primCount,
 		scene::E_PRIMITIVE_TYPE pType = scene::EPT_TRIANGLES) override;
 
 	IRenderTarget *addRenderTarget() override;
@@ -314,6 +314,9 @@ protected:
 	core::stringc VendorName;
 	SIrrlichtCreationParameters Params;
 	OpenGLVersion Version;
+
+	//! Whether a draw call in the current frame was skipped as 32-bit indices aren't supported.
+	bool Skipped32BitIndexDraw = false;
 
 	//! bool to make all renderstates reset if set to true.
 	bool ResetRenderStates;
