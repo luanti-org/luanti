@@ -154,9 +154,6 @@ repeat_place_time (Place repetition interval) float 0.25 0.16 2.0
 #    the dig button.
 repeat_dig_time (Minimum dig repetition interval) float 0.0 0.0 2.0
 
-#    How fast the hand or item animation plays.
-dig_animation_freq (Speed of hand animation) float 3.5 1.0 6.0
-
 #    Automatically jump up single-node obstacles.
 autojump (Automatic jumping) bool false
 
@@ -540,6 +537,14 @@ arm_inertia (Arm inertia) bool true
 #    Enable view bobbing and amount of view bobbing.
 #    For example: 0 for no view bobbing; 1.0 for normal; 2.0 for double.
 view_bobbing_amount (View bobbing factor) float 1.0 0.0 7.9
+
+[**Hand animation]
+#    How fast the digging hand or item animation plays.
+dig_animation_freq (Speed of digging animation) float 3.5 1.0 6.0
+
+#    Whether Luanti should prefer the player specified
+#    animation frequency over item's custom frequency.
+force_dig_anim_freq (Always use the specified animation frequency) bool false
 
 [**Damage]
 

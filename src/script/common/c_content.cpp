@@ -1561,6 +1561,7 @@ void push_tool_capabilities(lua_State *L,
 	setfloatfield(L, -1, "full_punch_interval", toolcap.full_punch_interval);
 	setintfield(L, -1, "max_drop_level", toolcap.max_drop_level);
 	setintfield(L, -1, "punch_attack_uses", toolcap.punch_attack_uses);
+	setfloatfield(L, -1, "digging_animation_frequency", toolcap.digging_animation_frequency);
 		// Create groupcaps table
 		lua_newtable(L);
 		// For each groupcap
@@ -1741,6 +1742,7 @@ ToolCapabilities read_tool_capabilities(
 	getfloatfield(L, table, "full_punch_interval", toolcap.full_punch_interval);
 	getintfield(L, table, "max_drop_level", toolcap.max_drop_level);
 	getintfield(L, table, "punch_attack_uses", toolcap.punch_attack_uses);
+	getfloatfield(L, table, "digging_animation_frequency", toolcap.digging_animation_frequency);
 
 	lua_getfield(L, table, "groupcaps");
 	if (lua_istable(L, -1)) {

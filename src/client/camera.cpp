@@ -40,6 +40,7 @@ static const char *setting_names[] = {
 	"show_nametag_backgrounds",
 	"dig_animation_freq",
 	"repeat_place_time",
+	"force_dig_anim_freq"
 };
 
 Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *rendering_engine):
@@ -91,6 +92,7 @@ void Camera::readSettings()
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
 
 	m_digging_anim_freg = g_settings->getFloat("dig_animation_freq");
+	m_force_digging_anim_freq = g_settings->getBool("force_dig_anim_freq");
 	m_placing_anim_freq = 1.0f / g_settings->getFloat("repeat_place_time");
 }
 
@@ -138,6 +140,17 @@ inline f32 my_modf(f32 x)
 {
 	float dummy;
 	return std::modf(x, &dummy);
+}
+
+f32 Camera::getHandAnimationFreq() const
+{
+	if (m_digging_button == 1)
+		return m_placing_anim_freq;
+
+	if (!m_force_digging_anim_freq && m_digging_anim_freq_item > 0.0f)
+		return m_digging_anim_freq_item;
+
+	return m_digging_anim_freg;
 }
 
 void Camera::step(f32 dtime)
@@ -188,7 +201,7 @@ void Camera::step(f32 dtime)
 	}
 
 	if (m_digging_button != -1) {
-		f32 offset = dtime * (m_digging_button == 0 ? m_digging_anim_freg : m_placing_anim_freq);
+		f32 offset = dtime * getHandAnimationFreq();
 		float m_digging_anim_was = m_digging_anim;
 		m_digging_anim += offset;
 		if (m_digging_anim >= 1)
@@ -776,5 +789,11 @@ std::array<core::plane3d<f32>, 4> Camera::getFrustumCullPlanes() const
 void Camera::updateWieldedTool()
 {
 	m_wieldnode->setItem(m_wield_item_next, m_client);
+	
+	m_digging_anim_freq_item = 
+		m_wield_item_next
+			.getToolCapabilities(m_client->idef())
+			.digging_animation_frequency;
+
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color, m_client->getAnimationTime());
 }
