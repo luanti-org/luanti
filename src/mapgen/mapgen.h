@@ -12,7 +12,8 @@
 #include "util/string.h"
 #include "util/container.h"
 #include <utility>
-#include <set>
+#include <unordered_set>
+#include <unordered_map>
 
 #define MAPGEN_DEFAULT MAPGEN_V7
 #define MAPGEN_DEFAULT_NAME "v7"
@@ -70,23 +71,29 @@ public:
 		u32 id; // for GENNOTIFY_DECORATION
 	};
 
+	// emerge.h uses these types too
+	typedef std::vector<u32> DecoIDSet;
+	typedef std::unordered_set<std::string> StringSet;
+
+	typedef std::unordered_map<std::string, std::vector<v3s16>> EventsResultMap;
+
 	// Use only for temporary Mapgen objects with no map generation!
 	GenerateNotifier() = default;
 	// normal constructor
-	GenerateNotifier(u32 notify_on, const std::set<u32> *notify_on_deco_ids,
-		const std::set<std::string> *notify_on_custom);
+	GenerateNotifier(u32 notify_on, const DecoIDSet *notify_on_deco_ids,
+		const StringSet *notify_on_custom);
 
 	bool addEvent(GenNotifyType type, v3s16 pos);
 	bool addDecorationEvent(v3s16 pos, u32 deco_id);
 	bool setCustom(const std::string &key, const std::string &value);
-	void getEvents(std::map<std::string, std::vector<v3s16>> &map) const;
+	void getEvents(EventsResultMap &map) const;
 	const StringMap &getCustomData() const { return m_notify_custom; }
 	void clearEvents();
 
 private:
 	u32 m_notify_on = 0;
-	const std::set<u32> *m_notify_on_deco_ids = nullptr;
-	const std::set<std::string> *m_notify_on_custom = nullptr;
+	const DecoIDSet *m_notify_on_deco_ids = nullptr; // shared
+	const StringSet *m_notify_on_custom = nullptr; // shared
 	std::vector<GenNotifyEvent> m_notify_events;
 	StringMap m_notify_custom;
 
