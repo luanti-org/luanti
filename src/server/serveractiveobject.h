@@ -59,6 +59,7 @@ public:
 	// Safely mark the object for removal or deactivation
 	void markForRemoval();
 	void markForDeactivation();
+	void abortDeactivation() { m_pending_deactivation = false; };
 
 	/*
 		Some simple getters/setters

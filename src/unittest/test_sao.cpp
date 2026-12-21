@@ -211,13 +211,31 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	// this will convert it to an active object
 	env->forceActivateBlock(block);
 
-	const u16 obj_id = assert_active_in_block(block);
+	u16 obj_id = assert_active_in_block(block);
 	auto *obj = env->getActiveObject(obj_id);
 	UASSERT(obj);
 
 	// same conditions as testStaticSave
 	UASSERT(obj->m_static_exists);
 	UASSERTEQ(auto, obj->m_static_block, testblockpos);
+
+	// Test reactivating blocks that contain deactivated objects that
+	// have no been fully removed yet
+	obj->m_known_by_count = 1; // causes step to not remove the object
+	env->step(m_step_interval);
+	auto const &active_blocks = env->getActiveBlocks();
+	UASSERT(active_blocks.find(testblockpos) == active_blocks.end());
+	obj_id = assert_active_in_block(block);
+	obj = env->getActiveObject(obj_id);
+	UASSERT(obj); // Object still exists but is marked as gone
+	UASSERT(obj->isGone());
+	obj->m_known_by_count = 0;
+
+	env->forceActivateBlock(block);
+	obj_id = assert_active_in_block(block);
+	obj = env->getActiveObject(obj_id);
+	UASSERT(obj);
+	UASSERT(!obj->isGone()); // Object is valid again
 
 	// let the object be deactivated, it causes a warning when we unload
 	// MapBlocks in further tests otherwise
