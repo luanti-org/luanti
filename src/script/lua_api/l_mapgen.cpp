@@ -677,7 +677,7 @@ int ModApiMapgen::l_get_mapgen_object(lua_State *L)
 		return 1;
 	}
 	case MGOBJ_GENNOTIFY: {
-		std::map<std::string, std::vector<v3s16>> event_map;
+		GenerateNotifier::EventsResultMap event_map;
 		mg->gennotify.getEvents(event_map);
 
 		lua_createtable(L, 0, event_map.size());
@@ -1029,10 +1029,14 @@ int ModApiMapgen::l_set_gen_notify(lua_State *L)
 		emerge->gen_notify_on |= flags;
 	}
 
+	// FIXME: modifying the following two variables is not thread safe if
+	// mapgen threads are currently active. should probably throw an error?
+
 	if (lua_istable(L, 2)) {
 		LuaHelper::for_ipairs(L, 2, [&]() {
-			if (lua_isnumber(L, -1))
-				emerge->gen_notify_on_deco_ids.insert((u32)lua_tonumber(L, -1));
+			u32 deco_id = luaL_checkinteger(L, -1);
+			if (!CONTAINS(emerge->gen_notify_on_deco_ids, deco_id))
+				emerge->gen_notify_on_deco_ids.push_back(deco_id);
 		});
 	}
 
