@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # check=error=true
 
-ARG DOCKER_IMAGE=alpine:3.24
+ARG DOCKER_IMAGE=alpine:3.25
 FROM $DOCKER_IMAGE AS dev
 
 ENV LUAJIT_VERSION=v2.1
