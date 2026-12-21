@@ -55,10 +55,14 @@ SECTION("error cases") {
 		CHECK(!loadMesh(invalid_model_path + "json_missing_brace.gltf"));
 	}
 
-	// This is an example of something that should be validated by tiniergltf.
-	SECTION("invalid bufferview bounds")
-	{
+	// sanity check tiniergltf validation
+
+	SECTION("invalid bufferview bounds") {
 		CHECK(!loadMesh(invalid_model_path + "invalid_bufferview_bounds.gltf"));
+	}
+
+	SECTION("cyclic node graph") {
+		CHECK(!loadMesh(invalid_model_path + "cyclic.gltf"));
 	}
 }
 

@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <functional>
-#include <stack>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -1230,38 +1229,39 @@ struct GlTF {
 			nodes = asVec<Node>(o["nodes"]);
 			check(nodes->size() >= 1);
 			// Nodes must be a forest:
-			// 1. Each node should have indegree 0 or 1:
+			// 1. Each node should have indegree 0 or 1.
 			std::vector<std::size_t> indeg(nodes->size());
 			for (std::size_t i = 0; i < nodes->size(); ++i) {
-				auto children = nodes->at(i).children;
-				if (!children.has_value()) continue;
-				for (auto child : children.value()) {
-					++indeg.at(child);
+				if (const auto children = nodes->at(i).children) {
+					for (auto child : *children) {
+						++indeg.at(child);
+					}
 				}
 			}
 			for (const auto deg : indeg) {
 				check(deg <= 1);
 			}
-			// 2. There should be no cycles:
+			// 2. There should be no cycles.
+			// Since in-degrees are <= 1, cycles can only be "entered" via nodes on the cycle.
+			// That means the first node on a cycle we visit has a path to itself
+			// consisting of nodes that were not visited so far. Check for that.
 			std::vector<bool> visited(nodes->size());
-			std::stack<std::size_t, std::vector<std::size_t>> toVisit;
+			std::vector<std::size_t> toVisit;
 			for (std::size_t i = 0; i < nodes->size(); ++i) {
-				// Only start DFS in roots.
-				if (indeg[i] > 0)
+				if (visited[i])
 					continue;
-
-				toVisit.push(i);
+				toVisit.push_back(i);
 				do {
-					std::size_t j = toVisit.top();
-					check(!visited.at(j));
-					visited[j] = true;
-					toVisit.pop();
-					auto children = nodes->at(j).children;
-					if (!children.has_value())
+					std::size_t j = toVisit.back();
+					toVisit.pop_back();
+					if (visited[j]) {
+						// Node must not be reachable from itself.
+						check(j != i);
 						continue;
-					for (auto child : *children) {
-						toVisit.push(child);
 					}
+					visited[j] = true;
+					if (const auto children = nodes->at(j).children)
+						toVisit.insert(toVisit.end(), children->begin(), children->end());
 				} while (!toVisit.empty());
 			}
 		}
