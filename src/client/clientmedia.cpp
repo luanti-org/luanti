@@ -748,6 +748,8 @@ void SingleMediaDownloader::startRemoteMediaTransfer()
 	fetch_request.caller = m_httpfetch_caller;
 	fetch_request.request_id = m_httpfetch_next_id;
 	fetch_request.timeout = g_settings->getS32("curl_file_download_timeout");
+	// The file may not exist, so suppress any errors.
+	fetch_request.quiet = true;
 	httpfetch_async(fetch_request);
 
 	m_httpfetch_next_id++;

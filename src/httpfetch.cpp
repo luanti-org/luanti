@@ -426,22 +426,21 @@ const HTTPFetchResult * HTTPFetchOngoing::complete(CURLcode res)
 		result.error = (s && s[0]) ? s : "(null)"; // ensure not empty (API promise)
 	}
 
-	if (!request.quiet) {
-		if (res != CURLE_OK) {
-			errorstream << "HTTPFetch for " << request.url << " failed: "
-				<< result.error;
-			if (result.timeout)
-				errorstream << " (timeout = " << request.timeout << "ms)";
+	auto &log_to = request.quiet ? verbosestream : errorstream;
+	if (res != CURLE_OK) {
+		log_to << "HTTPFetch for " << request.url << " failed: "
+			<< result.error;
+		if (result.timeout)
+			log_to << " (timeout = " << request.timeout << "ms)";
+		log_to << std::endl;
+	} else if (result.response_code >= 400) {
+		log_to << "HTTPFetch for " << request.url
+			<< " returned response code " << result.response_code
+			<< std::endl;
+		if (result.caller == HTTPFETCH_PRINT_BODY && !result.data.empty() && !request.quiet) {
+			errorstream << "Response body:" << std::endl;
+			safe_print_string(errorstream, result.data);
 			errorstream << std::endl;
-		} else if (result.response_code >= 400) {
-			errorstream << "HTTPFetch for " << request.url
-				<< " returned response code " << result.response_code
-				<< std::endl;
-			if (result.caller == HTTPFETCH_PRINT_BODY && !result.data.empty()) {
-				errorstream << "Response body:" << std::endl;
-				safe_print_string(errorstream, result.data);
-				errorstream << std::endl;
-			}
 		}
 	}
 
