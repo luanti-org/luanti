@@ -540,7 +540,7 @@ view_bobbing_amount (View bobbing factor) float 1.0 0.0 7.9
 
 [**Hand animation]
 #    How fast the digging hand or item animation plays.
-dig_animation_freq (Speed of digging animation) float 3.5 1.0 6.0
+dig_animation_freq (Frequency of digging animation) float 3.5 1.0 6.0
 
 #    Whether Luanti should prefer the player specified
 #    animation frequency over item's custom frequency.
