@@ -248,6 +248,9 @@ private:
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
 
+	f32 m_digging_anim_freg = 3.5f;
+	f32 m_placing_anim_freq = 4.0f;
+
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;
 	ItemStack m_wield_item_next;

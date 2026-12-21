@@ -64,6 +64,10 @@
 #    type: float min: 0 max: 2
 # repeat_dig_time = 0.0
 
+#    How fast the hand or item animation plays.
+#    type: float min: 1.0 max: 6.0
+dig_animation_freq = 3.5
+
 #    Automatically jump up single-node obstacles.
 #    type: bool
 # autojump = false

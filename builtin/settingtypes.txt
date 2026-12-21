@@ -154,6 +154,9 @@ repeat_place_time (Place repetition interval) float 0.25 0.16 2.0
 #    the dig button.
 repeat_dig_time (Minimum dig repetition interval) float 0.0 0.0 2.0
 
+#    How fast the hand or item animation plays.
+dig_animation_freq (Speed of hand animation) float 3.5 1.0 6.0
+
 #    Automatically jump up single-node obstacles.
 autojump (Automatic jumping) bool false
 

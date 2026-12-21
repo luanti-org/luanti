@@ -38,6 +38,8 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 static const char *setting_names[] = {
 	"view_bobbing_amount", "fov", "arm_inertia",
 	"show_nametag_backgrounds",
+	"dig_animation_freq",
+	"repeat_place_time",
 };
 
 Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *rendering_engine):
@@ -87,6 +89,9 @@ void Camera::readSettings()
 	m_cache_fov                 = g_settings->getFloat("fov", 45.0f, 160.0f);
 	m_arm_inertia               = g_settings->getBool("arm_inertia");
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
+
+	m_digging_anim_freg = g_settings->getFloat("dig_animation_freq");
+	m_placing_anim_freq = 1.0f / g_settings->getFloat("repeat_place_time");
 }
 
 Camera::~Camera()
@@ -183,7 +188,7 @@ void Camera::step(f32 dtime)
 	}
 
 	if (m_digging_button != -1) {
-		f32 offset = dtime * 3.5f;
+		f32 offset = dtime * (m_digging_button == 0 ? m_digging_anim_freg : m_placing_anim_freq);
 		float m_digging_anim_was = m_digging_anim;
 		m_digging_anim += offset;
 		if (m_digging_anim >= 1)
