@@ -789,8 +789,8 @@ std::array<core::plane3d<f32>, 4> Camera::getFrustumCullPlanes() const
 void Camera::updateWieldedTool()
 {
 	m_wieldnode->setItem(m_wield_item_next, m_client);
-	
-	m_digging_anim_freq_item = 
+
+	m_digging_anim_freq_item =
 		m_wield_item_next
 			.getToolCapabilities(m_client->idef())
 			.digging_animation_frequency;
