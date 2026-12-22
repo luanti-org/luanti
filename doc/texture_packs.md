@@ -26,8 +26,6 @@ texture pack. The name must not be “base”.
 If a texture pack named `server` exists, the textures in it will replace textures
 sent to clients.
 It's independent of the client's texture pack, which will take precedence as usual.
-`server_media_path` can be used to specify another directory, which takes
-priority over the `server` pack.
 
 ### `texture_pack.conf`
 A key-value config file with the following keys:
