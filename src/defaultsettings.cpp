@@ -430,6 +430,12 @@ void set_default_settings()
 	settings->setDefault("update_information_url", "");
 #endif
 
+#if ENABLE_DONATION_NAG
+	settings->setDefault("donation_nag", "true");
+#else
+	settings->setDefault("donation_nag", "false");
+#endif
+
 	// Server
 	settings->setDefault("strip_color_codes", "true");
 #ifndef NDEBUG

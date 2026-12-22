@@ -41,6 +41,7 @@ General options and their default values:
     ENABLE_SYSTEM_JSONCPP=ON   - Use JsonCPP from system
     RUN_IN_PLACE=FALSE         - Create a portable install (worlds, settings etc. in current directory)
     ENABLE_UPDATE_CHECKER=TRUE - Whether to enable update checks by default
+    ENABLE_DONATION_NAG=TRUE   - Whether to enable the donation reminder by default
     INSTALL_DEVTEST=FALSE      - Whether the Development Test game should be installed alongside Luanti
     USE_GPROF=FALSE            - Enable profiling using GProf
     BUILD_WITH_TRACY=FALSE     - Fetch and build with the Tracy profiler client
