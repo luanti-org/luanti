@@ -1479,6 +1479,15 @@ int ObjectRef::l_get_luaentity(lua_State *L)
 	return 1;
 }
 
+// request_save(self)
+int ObjectRef::l_request_save(lua_State *L)
+{
+	GET_ENV_PTR_NO_MAP_LOCK;
+	auto *obj = getluaobject(checkObject<ObjectRef>(L, 1));
+	env->requestStaticDataSave(obj);
+	return 0;
+}
+
 /* Player-only */
 
 // get_player_name(self)
@@ -3160,6 +3169,7 @@ luaL_Reg ObjectRef::methods[] = {
 	luamethod_aliased(ObjectRef, set_sprite, setsprite),
 	luamethod(ObjectRef, get_entity_name),
 	luamethod(ObjectRef, get_luaentity),
+	luamethod(ObjectRef, request_save),
 
 	// Player-only
 	luamethod(ObjectRef, is_player),

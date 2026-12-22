@@ -753,12 +753,12 @@ void ServerEnvironment::clearObjects(ClearObjectsMode mode)
 {
 	infostream << "ServerEnvironment::clearObjects(): "
 		<< "Removing all active objects" << std::endl;
-	auto cb_removal = [this] (ServerActiveObject *obj, u16 id) {
+	auto cb_removal = [this] (ServerActiveObject *obj) {
 		if (obj->getType() == ACTIVEOBJECT_TYPE_PLAYER)
 			return false;
 
 		// Delete static object if block is loaded
-		deleteStaticFromBlock(obj, id, MOD_REASON_CLEAR_ALL_OBJECTS, true);
+		deleteStaticFromBlock(obj, MOD_REASON_CLEAR_ALL_OBJECTS, true);
 		obj->markForRemoval();
 
 		// Let the next server step delete it when it's safe to do so.
@@ -1092,6 +1092,28 @@ void ServerEnvironment::step(float dtime)
 		m_ao_manager.step(dtime, cb_state);
 
 		m_active_object_gauge->set(object_count);
+	}
+
+	/*
+		Process requests to update static objects
+	*/
+	{
+		std::set<u16> save_requests;
+		// Detach the batch so requests made during serialization cannot extend it.
+		save_requests.swap(m_static_save_requests);
+
+		for (u16 id : save_requests) {
+			ServerActiveObject *obj = getActiveObject(id);
+			if (!obj || obj->isGone())
+				continue;
+
+			m_static_save_requests.erase(id);
+
+			if (!obj->isStaticAllowed())
+				deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
+			else
+				resaveActiveObject(obj);
+		}
 	}
 
 	/*
@@ -1450,6 +1472,8 @@ u16 ServerEnvironment::addActiveObjectRaw(std::unique_ptr<ServerActiveObject> ob
 	// Add static data to block
 	else if (object->isStaticAllowed())
 	{
+		m_static_save_requests.erase(object->getId());
+
 		v3f objectpos = object->getBasePosition();
 		StaticObject s_obj(object, objectpos);
 		// Add to the block where the object is located in
@@ -1485,7 +1509,7 @@ void ServerEnvironment::removeRemovedObjects()
 {
 	ScopeProfiler sp(g_profiler, "ServerEnvironment::removeRemovedObjects()", SPT_AVG);
 
-	auto clear_cb = [this](ServerActiveObject *obj, u16 id) {
+	auto clear_cb = [this](ServerActiveObject *obj) {
 		/*
 			We will handle objects marked for removal or deactivation
 		*/
@@ -1496,7 +1520,7 @@ void ServerEnvironment::removeRemovedObjects()
 			Delete static data from block if removed
 		*/
 		if (obj->isPendingRemoval())
-			deleteStaticFromBlock(obj, id, MOD_REASON_REMOVE_OBJECTS_REMOVE, false);
+			deleteStaticFromBlock(obj, MOD_REASON_REMOVE_OBJECTS_REMOVE, false);
 
 		// If still known by clients, don't actually remove. On some future
 		// invocation this will be 0, which is when removal will continue.
@@ -1507,7 +1531,7 @@ void ServerEnvironment::removeRemovedObjects()
 			Move static data from active to stored if deactivated
 		*/
 		if (!obj->isPendingRemoval())
-			finishDeactivation(obj, id);
+			finishDeactivation(obj);
 
 		processActiveObjectRemove(obj);
 
@@ -1641,7 +1665,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 {
 	ScopeProfiler sp(g_profiler, "ServerEnvironment::deactivateFarObjects()", SPT_AVG);
 
-	auto cb_deactivate = [this, _force_delete](ServerActiveObject *obj, u16 id) {
+	auto cb_deactivate = [this, _force_delete](ServerActiveObject *obj) {
 		// force_delete might be overridden per object
 		bool force_delete = _force_delete;
 
@@ -1667,12 +1691,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 		   (!m_active_blocks.contains(obj->m_static_block) ||
 		   blockpos_o.getDistanceFromSQ(obj->m_static_block) >= ACTIVE_OBJECT_RESAVE_DISTANCE_SQ)) {
 
-			// Delete from block where object was located
-			deleteStaticFromBlock(obj, id, MOD_REASON_STATIC_DATA_REMOVED, false);
-
-			StaticObject s_obj(obj, objectpos);
-			// Save to block where object is located
-			saveStaticToBlock(blockpos_o, id, obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
+			resaveActiveObject(obj);
 
 			return false;
 		}
@@ -1684,6 +1703,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 		if (!force_delete && still_active)
 			return false;
 
+		u16 id = obj->getId();
 		// If known by some client, don't immediately delete.
 		bool pending_delete = (obj->m_known_by_count > 0 && !force_delete);
 
@@ -1703,14 +1723,16 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 				// static data is deleted by the next call to removeRemovedObjects().
 				// But if shutdown happens first, the static data still exists here.
 				// Delete it the same way.
-				deleteStaticFromBlock(obj, id, MOD_REASON_REMOVE_OBJECTS_REMOVE, false);
+				deleteStaticFromBlock(obj, MOD_REASON_REMOVE_OBJECTS_REMOVE, false);
 			} else {
 				// The object was previously marked for deactivation but kept around
 				// because it was known to a client. Now we're force-deleting it, so
 				// move its static data from the active list to the stored list.
-				finishDeactivation(obj, id);
+				finishDeactivation(obj);
 			}
 		} else if (obj->isStaticAllowed()) {
+			m_static_save_requests.erase(obj->getId());
+
 			// Create new static object
 			StaticObject s_obj(obj, objectpos);
 
@@ -1749,7 +1771,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 			u32 reason = shall_be_written ? MOD_REASON_STATIC_DATA_CHANGED : MOD_REASON_UNKNOWN;
 
 			// Delete old static object
-			deleteStaticFromBlock(obj, id, reason, false);
+			deleteStaticFromBlock(obj, reason, false);
 
 			// Add to the block where the object is located in
 			v3s16 blockpos = getNodeBlockPos(floatToInt(objectpos, BS));
@@ -1760,7 +1782,7 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 				force_delete = true;
 		} else {
 			// If the object has static data but shouldn't we need to get rid of it.
-			deleteStaticFromBlock(obj, id, MOD_REASON_STATIC_DATA_REMOVED, false);
+			deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
 		}
 
 		// Regardless of what happens to the object at this point, deactivate it first.
@@ -1780,11 +1802,40 @@ void ServerEnvironment::deactivateFarObjects(const bool _force_delete)
 	m_ao_manager.clearIf(cb_deactivate);
 }
 
-void ServerEnvironment::deleteStaticFromBlock(
-		ServerActiveObject *obj, u16 id, u32 mod_reason, bool no_emerge)
+void ServerEnvironment::requestStaticDataSave(ServerActiveObject *obj)
+{
+	if (!obj || obj->isGone() || obj->getType() != ACTIVEOBJECT_TYPE_LUAENTITY || m_shutting_down)
+		return;
+
+	m_static_save_requests.insert(obj->getId());
+}
+
+void ServerEnvironment::resaveActiveObject(ServerActiveObject *obj)
+{
+	m_static_save_requests.erase(obj->getId());
+
+	StaticObject s_obj(obj, obj->getBasePosition());
+
+	// get_staticdata may mark the object for removal.
+	if (obj->isGone())
+		return;
+
+	deleteStaticFromBlock(obj, MOD_REASON_STATIC_DATA_REMOVED, false);
+
+	// get_staticdata may disable static saving
+	if (!obj->isStaticAllowed())
+		return;
+
+	const v3s16 new_block_pos = getNodeBlockPos(floatToInt(s_obj.pos, BS));
+	saveStaticToBlock(new_block_pos, obj->getId(), obj, s_obj, MOD_REASON_STATIC_DATA_ADDED);
+}
+
+void ServerEnvironment::deleteStaticFromBlock(ServerActiveObject *obj, u32 mod_reason, bool no_emerge)
 {
 	if (!obj->m_static_exists)
 		return;
+
+	u16 id = obj->getId();
 
 	MapBlock *block;
 	if (no_emerge)
@@ -1834,10 +1885,12 @@ bool ServerEnvironment::saveStaticToBlock(
 	return true;
 }
 
-void ServerEnvironment::finishDeactivation(ServerActiveObject *obj, u16 id)
+void ServerEnvironment::finishDeactivation(ServerActiveObject *obj)
 {
 	if (!obj->m_static_exists)
 		return;
+
+	u16 id = obj->getId();
 
 	MapBlock *block = m_map->emergeBlock(obj->m_static_block, false);
 	if (!block) {
@@ -1865,6 +1918,7 @@ void ServerEnvironment::processActiveObjectRemove(ServerActiveObject *obj)
 	obj->removingFromEnvironment();
 	// Deregister in scripting api
 	m_script->removeObjectReference(obj);
+	m_static_save_requests.erase(obj->getId());
 }
 
 std::vector<std::string> ServerEnvironment::getPlayerDatabaseBackends()
