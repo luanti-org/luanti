@@ -451,6 +451,7 @@ void set_default_settings()
 	settings->setDefault("player_transfer_distance", "0");
 	settings->setDefault("max_simultaneous_block_sends_per_client", "50");
 
+	settings->setDefault("server_media_path", "");
 	settings->setDefault("motd", "");
 	settings->setDefault("max_users", "15");
 	settings->setDefault("creative_mode", "false");
