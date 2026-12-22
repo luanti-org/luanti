@@ -1740,14 +1740,8 @@ bool ClientMap::isMeshOccluded(MapBlock *mesh_block, u16 mesh_size, v3s16 cam_po
 			if (check_axis[axis] && !processed_blocks[block_index]) {
 				processed_blocks[block_index] = true;
 				v3s16 block_pos = mesh_block->getPos() + offset;
-				MapBlock *block;
-
-				if (mesh_block->getPos() == block_pos)
-					block = mesh_block;
-				else
-					block = getBlockNoCreateNoEx(block_pos);
-
-				if (block && !isBlockOccluded(block, cam_pos_nodes))
+				// Also test missing blocks: the server omits distant air-only ones
+				if (!isBlockOccluded(block_pos * MAP_BLOCKSIZE, cam_pos_nodes))
 					return false;
 			}
 		}

@@ -716,11 +716,12 @@ bool Map::isOccluded(const v3s16 pos_camera, const v3s16 pos_target,
 	// Phase 1: Preliminary search (standard sparse mode or until dense check distance)
 	for (; offset < (dense ? DENSE_CHECK_DISTANCE : distance); offset += step) {
 		const v3f pos_node_f = pos_origin_f + direction * offset;
-		MapNode node = getNode(floatToInt(pos_node_f, BS), &is_valid_position);
+		MapNode node = getNode(floatToInt(pos_node_f, BS));
 
-		// treat unloaded blocks as transparent
+		// treat unloaded blocks and blank mesh-holding blocks as transparent
 		// Cannot see through light-blocking nodes --> occluded
-		if (is_valid_position && !m_nodedef->getLightingFlags(node).light_propagates) {
+		if (node.getContent() != CONTENT_IGNORE &&
+				!m_nodedef->getLightingFlags(node).light_propagates) {
 			if (++count >= needed_count)
 				return true;
 		}
