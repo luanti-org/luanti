@@ -56,6 +56,9 @@
 // Network
 #include "network/clientopcodes.h"
 #include "network/connection.h"
+#ifdef USE_NGTCP2_QUIC
+#include "network/quic_connection.h"
+#endif
 #include "network/networkexceptions.h"
 #include "network/networkpacket.h"
 #include "serialization.h"
@@ -408,7 +411,8 @@ void Client::connect(const Address &address, const std::string &address_name)
 
 	m_address_name = address_name;
 	m_con.reset(con::createMTP(/*is_server=*/false,
-			UDPSocket::CreateEphemeral(address.isIPv6()), this));
+			UDPSocket::CreateEphemeral(address.isIPv6()), this,
+			m_simple_singleplayer_mode ? con::TransportType::UDP : con::TransportType::QUIC));
 
 	infostream << "Connecting to server at ";
 	address.print(infostream);
@@ -928,6 +932,11 @@ void Client::deletingPeer(con::IPeer *peer, bool timeout)
 		m_access_denied_reason = gettext("Connection timed out.");
 	else if (m_access_denied_reason.empty())
 		m_access_denied_reason = gettext("Connection aborted (protocol error?).");
+#ifdef USE_NGTCP2_QUIC
+	if (auto *quic = dynamic_cast<con::QuicConnection *>(m_con.get()))
+		if (!quic->getErrorMessage().empty())
+			m_access_denied_reason = quic->getErrorMessage();
+#endif
 }
 
 void Client::requestMedia(const std::vector<std::string> &file_requests)

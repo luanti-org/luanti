@@ -4,14 +4,24 @@
 #include "network/connection.h"
 #include "network/mtp/impl.h"
 
+#ifdef USE_NGTCP2_QUIC
+#include "network/quic_connection.h"
+#endif
+
 namespace con
 {
 
-IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler)
+IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler,
+		TransportType transport)
 {
+	if (transport == TransportType::QUIC) {
+#ifdef USE_NGTCP2_QUIC
+		return createQUIC(std::move(socket), handler);
+#endif
+	}
 	// safe minimum across internet networks for ipv4 and ipv6
 	constexpr u32 MAX_PACKET_SIZE = 512;
 	return new con::Connection(MAX_PACKET_SIZE, CONNECTION_TIMEOUT, std::move(socket), is_server, handler);
 }
 
-}
+} // namespace con
