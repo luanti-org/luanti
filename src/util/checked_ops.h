@@ -316,7 +316,7 @@ template<typename T>
 static constexpr std::make_unsigned_t<T> abs(T t)
 {
 	using U = std::make_unsigned_t<T>;
-	return t >= 0? U(t): U(-t);
+	return t >= 0? U(t): ~U(t) + 1 /* aka U(-t) but less UB? */;
 }
 template<typename T>
 constexpr bool mul_overflows(T x, T y)
