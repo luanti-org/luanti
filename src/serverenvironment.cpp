@@ -1572,6 +1572,23 @@ void ServerEnvironment::activateObjects(MapBlock *block, u32 dtime_s)
 	if (!block || m_shutting_down)
 		return;
 
+	// Reactivate objects that have not yet been removed by removeRemovedObjects()
+	for (const auto &[id, s_obj] : block->m_static_objects.getAllActives()) {
+		ServerActiveObject *obj = m_ao_manager.getActiveObject(id);
+		assert(!obj || obj->isGone());
+		if (obj && obj->isPendingDeactivation() && !obj->isPendingRemoval()
+				&& obj->m_static_exists) {
+			obj->abortDeactivation();
+
+			// Readd object to Lua
+			obj->updateInitStaticData();
+			obj->removingFromEnvironment();
+			m_script->removeObjectReference(obj);
+			m_script->addObjectReference(obj);
+			obj->addedToEnvironment(dtime_s);
+		}
+	}
+
 	if (!block->onObjectsActivation())
 		return;
 
