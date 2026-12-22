@@ -25,6 +25,9 @@ void ShadowUniformSetter::onSetUniforms(video::IMaterialRendererServices *servic
 	f32 ShadowStrength = shadow->getShadowStrength();
 	m_shadow_strength.set(&ShadowStrength, services);
 
+	f32 shadow_intensity = shadow->getShadowIntensity();
+	m_shadow_intensity.set(&shadow_intensity, services);
+
 	video::SColor ShadowTint = shadow->getShadowTint();
 	m_shadow_tint.set(ShadowTint, services);
 
