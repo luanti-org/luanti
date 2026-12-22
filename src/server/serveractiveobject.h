@@ -114,6 +114,9 @@ public:
 		*result = "";
 	}
 
+	// Sets the initial static data the to the current one
+	virtual void updateInitStaticData() {};
+
 	/*
 		Return false in here to never save and instead remove object
 		on unload. getStaticData() will not be called in that case.

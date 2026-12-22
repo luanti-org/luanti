@@ -1579,10 +1579,13 @@ void ServerEnvironment::activateObjects(MapBlock *block, u32 dtime_s)
 		if (obj && obj->isPendingDeactivation() && !obj->isPendingRemoval()
 				&& obj->m_static_exists) {
 			obj->abortDeactivation();
-			// Call on_activate again since on_deactivate has already been executed
-			std::string current_data;
-			obj->getStaticData(&current_data);
-			getScriptIface()->luaentity_Activate(id, current_data, dtime_s);
+
+			// Readd object to Lua
+			obj->updateInitStaticData();
+			obj->removingFromEnvironment();
+			m_script->removeObjectReference(obj);
+			m_script->addObjectReference(obj);
+			obj->addedToEnvironment(dtime_s);
 		}
 	}
 
