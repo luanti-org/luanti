@@ -1573,15 +1573,16 @@ void ServerEnvironment::activateObjects(MapBlock *block, u32 dtime_s)
 		return;
 
 	// Reactivate objects that have not yet been removed by removeRemovedObjects()
-	for (const auto& [id, s_obj] : block->m_static_objects.getAllActives()) {
-		ServerActiveObject* obj = m_ao_manager.getActiveObject(id);
+	for (const auto &[id, s_obj] : block->m_static_objects.getAllActives()) {
+		ServerActiveObject *obj = m_ao_manager.getActiveObject(id);
 		assert(!obj || obj->isGone());
-		if (obj && obj->isGone() && !obj->isPendingRemoval() && obj->m_static_exists) {
+		if (obj && obj->isPendingDeactivation() && !obj->isPendingRemoval()
+				&& obj->m_static_exists) {
 			obj->abortDeactivation();
 			// Call on_activate again since on_deactivate has already been executed
 			std::string current_data;
 			obj->getStaticData(&current_data);
-			getScriptIface()->luaentity_Activate(id, current_data, 0);
+			getScriptIface()->luaentity_Activate(id, current_data, dtime_s);
 		}
 	}
 

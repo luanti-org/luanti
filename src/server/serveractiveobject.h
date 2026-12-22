@@ -222,6 +222,9 @@ public:
 	inline bool isPendingRemoval() const
 	{ return m_pending_removal; }
 
+	inline bool isPendingDeactivation() const
+	{ return m_pending_deactivation; }
+
 	/*
 		Whether the object's static data has been stored to a block
 
