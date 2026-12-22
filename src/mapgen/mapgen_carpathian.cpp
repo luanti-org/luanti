@@ -239,7 +239,7 @@ float MapgenCarpathian::getSteps(float noise)
 ////////////////////////////////////////////////////////////////////////////////
 
 
-void MapgenCarpathian::makeChunk(BlockMakeData *data)
+Mapgen::CoreState MapgenCarpathian::makeChunkCore(BlockMakeData *data)
 {
 	// Pre-conditions
 	assert(data->vmanip);
@@ -259,8 +259,9 @@ void MapgenCarpathian::makeChunk(BlockMakeData *data)
 	// Create a block-specific seed
 	blockseed = getBlockSeed2(full_node_min, seed);
 
+	CoreState state;
 	// Generate terrain
-	s16 stone_surface_max_y = generateTerrain();
+	state.stone_surface_max_y = generateTerrain();
 
 	// Create heightmap
 	updateHeightmap(node_min, node_max);
@@ -271,34 +272,50 @@ void MapgenCarpathian::makeChunk(BlockMakeData *data)
 		generateBiomes();
 	}
 
-	// Generate tunnels, caverns and large randomwalk caves
+	// Generate tunnels and caverns
 	if (flags & MG_CAVES) {
 		// Generate tunnels first as caverns confuse them
-		generateCavesNoiseIntersection(stone_surface_max_y);
+		generateCavesNoiseIntersection(state.stone_surface_max_y);
 
 		// Generate caverns
-		bool near_cavern = false;
 		if (spflags & MGCARPATHIAN_CAVERNS)
-			near_cavern = generateCavernsNoise(stone_surface_max_y);
-
-		// Generate large randomwalk caves
-		if (near_cavern)
-			// Disable large randomwalk caves in this mapchunk by setting
-			// 'large cave depth' to world base. Avoids excessive liquid in
-			// large caverns and floating blobs of overgenerated liquid.
-			generateCavesRandomWalk(stone_surface_max_y,
-				-MAX_MAP_GENERATION_LIMIT);
-		else
-			generateCavesRandomWalk(stone_surface_max_y, large_cave_depth);
+			state.near_cavern = generateCavernsNoise(state.stone_surface_max_y);
 	}
 
 	// Generate the registered ores
 	if (flags & MG_ORES)
 		m_emerge->oremgr->placeAllOres(this, blockseed, node_min, node_max);
 
+	this->vm = nullptr;
+	this->generating = false;
+	return state;
+}
+
+
+void MapgenCarpathian::makeChunkBorder(BlockMakeData *data, const CoreState &state)
+{
+	assert(data->vmanip);
+	assert(data->nodedef);
+
+	this->generating = true;
+	this->vm = data->vmanip;
+	this->ndef = data->nodedef;
+
+	// Generate large and small randomwalk caves
+	if (flags & MG_CAVES) {
+		if (state.near_cavern)
+			// Disable large randomwalk caves in this mapchunk by setting
+			// 'large cave depth' to world base. Avoids excessive liquid in
+			// large caverns and floating blobs of overgenerated liquid.
+			generateCavesRandomWalk(state.stone_surface_max_y,
+				-MAX_MAP_GENERATION_LIMIT);
+		else
+			generateCavesRandomWalk(state.stone_surface_max_y, large_cave_depth);
+	}
+
 	// Generate dungeons
 	if (flags & MG_DUNGEONS)
-		generateDungeons(stone_surface_max_y);
+		generateDungeons(state.stone_surface_max_y);
 
 	// Generate the registered decorations
 	if (flags & MG_DECORATIONS)
