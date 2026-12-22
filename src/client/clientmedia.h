@@ -8,7 +8,7 @@
 #include "filecache.h"
 #include "util/basic_macros.h"
 #include <map>
-#include <set>
+#include <unordered_set>
 #include <vector>
 #include <unordered_map>
 
@@ -141,7 +141,7 @@ private:
 	void startConventionalTransfers(Client *client);
 
 	static void deSerializeHashSet(const std::string &data,
-			std::set<std::string> &result);
+			std::unordered_set<std::string> &result);
 
 	// Maps filename to file status
 	std::map<std::string, FileStatus*> m_files;

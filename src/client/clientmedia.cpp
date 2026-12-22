@@ -291,7 +291,7 @@ void ClientMediaDownloader::remoteHashSetReceived(
 			// Server sent a list of file hashes that are
 			// available on it, try to parse the list
 
-			std::set<std::string> sha1_set;
+			std::unordered_set<std::string> sha1_set;
 			deSerializeHashSet(fetch_result.data, sha1_set);
 
 			// Parsing succeeded: For every file that is
@@ -591,7 +591,7 @@ bool IClientMediaDownloader::checkAndLoad(
 */
 
 void ClientMediaDownloader::deSerializeHashSet(const std::string &data,
-		std::set<std::string> &result)
+		std::unordered_set<std::string> &result)
 {
 	if (data.size() < 6 || data.size() % 20 != 6) {
 		throw SerializationError(
@@ -748,6 +748,8 @@ void SingleMediaDownloader::startRemoteMediaTransfer()
 	fetch_request.caller = m_httpfetch_caller;
 	fetch_request.request_id = m_httpfetch_next_id;
 	fetch_request.timeout = g_settings->getS32("curl_file_download_timeout");
+	// The file may not exist, so suppress any errors.
+	fetch_request.quiet = true;
 	httpfetch_async(fetch_request);
 
 	m_httpfetch_next_id++;

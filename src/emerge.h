@@ -9,7 +9,7 @@
 #include "network/networkprotocol.h"
 #include "irr_v3d.h"
 #include "util/metricsbackend.h"
-#include "mapgen/mapgen.h" // for MapgenParams
+#include "mapgen/mapgen.h" // for MapgenParams, GenerateNotifier
 #include "map.h"
 
 #define BLOCK_EMERGE_ALLOW_GEN   (1 << 0)
@@ -92,8 +92,8 @@ public:
 	bool enable_mapgen_debug_info;
 
 	u32 gen_notify_on;
-	const std::set<u32> *gen_notify_on_deco_ids; // shared
-	const std::set<std::string> *gen_notify_on_custom; // shared
+	const GenerateNotifier::DecoIDSet *gen_notify_on_deco_ids; // shared
+	const GenerateNotifier::StringSet *gen_notify_on_custom; // shared
 
 	BiomeGen *biomegen;
 	BiomeManager *biomemgr;
@@ -125,8 +125,8 @@ public:
 
 	// Generation Notify
 	u32 gen_notify_on = 0;
-	std::set<u32> gen_notify_on_deco_ids;
-	std::set<std::string> gen_notify_on_custom;
+	GenerateNotifier::DecoIDSet gen_notify_on_deco_ids;
+	GenerateNotifier::StringSet gen_notify_on_custom;
 
 	// Parameters passed to mapgens owned by ServerMap
 	// TODO(hmmmm): Remove this after mapgen helper methods using them
