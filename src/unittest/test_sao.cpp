@@ -213,7 +213,7 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	// this will convert it to an active object
 	env->forceActivateBlock(block);
 
-	u16 obj_id = assert_active_in_block(block);
+	const u16 obj_id = assert_active_in_block(block);
 	auto *obj = env->getActiveObject(obj_id);
 	UASSERT(obj);
 
