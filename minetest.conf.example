@@ -667,17 +667,6 @@
 #    type: float min: 0 max: 7.9
 # view_bobbing_amount = 1.0
 
-### Hand animation
-
-#    How fast the digging hand or item animation plays.
-#    type: float min: 1.0 max: 6.0
-dig_animation_freq = 3.5
-
-#    Whether Luanti should force the player specified
-#    animation frequency over item's custom frequency.
-#    type: bool
-force_dig_anim_freq = false
-
 ### Damage
 
 #    Flashing of the screen when taking damage.

@@ -21,6 +21,7 @@
 #include "fontengine.h"
 #include "script/scripting_client.h"
 #include "gettext.h"
+#include "itemdef.h"
 
 #include <ICameraSceneNode.h>
 #include <IGUIFont.h>
@@ -38,9 +39,7 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 static const char *setting_names[] = {
 	"view_bobbing_amount", "fov", "arm_inertia",
 	"show_nametag_backgrounds",
-	"dig_animation_freq",
 	"repeat_place_time",
-	"force_dig_anim_freq"
 };
 
 Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *rendering_engine):
@@ -91,8 +90,6 @@ void Camera::readSettings()
 	m_arm_inertia               = g_settings->getBool("arm_inertia");
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
 
-	m_digging_anim_freg = g_settings->getFloat("dig_animation_freq");
-	m_force_digging_anim_freq = g_settings->getBool("force_dig_anim_freq");
 	m_placing_anim_freq = 1.0f / g_settings->getFloat("repeat_place_time");
 }
 
@@ -147,10 +144,10 @@ f32 Camera::getHandAnimationFreq() const
 	if (m_digging_button == 1)
 		return m_placing_anim_freq;
 
-	if (!m_force_digging_anim_freq && m_digging_anim_freq_item > 0.0f)
+	if (!ItemDefinition::wield_dig_anim_ignore_item && m_digging_anim_freq_item > 0.0f)
 		return m_digging_anim_freq_item;
 
-	return m_digging_anim_freg;
+	return ItemDefinition::wield_dig_anim_freq_default;
 }
 
 void Camera::step(f32 dtime)
@@ -792,8 +789,8 @@ void Camera::updateWieldedTool()
 
 	m_digging_anim_freq_item =
 		m_wield_item_next
-			.getToolCapabilities(m_client->idef())
-			.digging_animation_frequency;
+			.getDefinition(m_client->idef())
+			.wield_dig_anim_freq;
 
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color, m_client->getAnimationTime());
 }

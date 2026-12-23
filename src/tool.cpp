@@ -50,9 +50,7 @@ void ToolGroupCap::fromJson(const Json::Value &json)
 
 void ToolCapabilities::serialize(std::ostream &os, u16 protocol_version) const
 {
-	if (protocol_version >= 55)
-		writeU8(os, 6);
-	else if (protocol_version >= 38)
+	if (protocol_version >= 38)
 		writeU8(os, 5);
 	else
 		writeU8(os, 4); // proto == 37
@@ -83,9 +81,6 @@ void ToolCapabilities::serialize(std::ostream &os, u16 protocol_version) const
 
 	if (protocol_version >= 38)
 		writeU16(os, rangelim(punch_attack_uses, 0, U16_MAX));
-
-	if (protocol_version >= 55)
-		writeF32(os, digging_animation_frequency);
 }
 
 void ToolCapabilities::deSerialize(std::istream &is)
@@ -122,9 +117,6 @@ void ToolCapabilities::deSerialize(std::istream &is)
 
 	if (version >= 5)
 		punch_attack_uses = readU16(is);
-
-	if (version >= 6)
-		digging_animation_frequency = readF32(is);
 }
 
 void ToolCapabilities::serializeJson(std::ostream &os) const
@@ -133,7 +125,6 @@ void ToolCapabilities::serializeJson(std::ostream &os) const
 	root["full_punch_interval"] = full_punch_interval;
 	root["max_drop_level"] = max_drop_level;
 	root["punch_attack_uses"] = punch_attack_uses;
-	root["digging_animation_frequency"] = digging_animation_frequency;
 
 	Json::Value groupcaps_object;
 
@@ -170,9 +161,6 @@ void ToolCapabilities::deserializeJson(std::istream &is)
 
 	if (root["punch_attack_uses"].isInt())
 		punch_attack_uses = root["punch_attack_uses"].asInt();
-
-	if (root["digging_animation_frequency"].isDouble())
-		digging_animation_frequency = root["digging_animation_frequency"].asFloat();
 
 	deserializeJsonGroupcaps(root["groupcaps"]);
 	deserializeJsonDamageGroups(root["damage_groups"]);

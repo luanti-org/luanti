@@ -311,8 +311,6 @@ void set_default_settings()
 	settings->setDefault("show_block_bounds_radius_near", "4");
 	settings->setDefault("transparency_sorting_group_by_buffers", "true");
 	settings->setDefault("transparency_sorting_distance", "16");
-	settings->setDefault("dig_animation_freq", "3.5");
-	settings->setDefault("force_dig_anim_freq", "false");
 
 	settings->setDefault("enable_minimap", "true");
 	settings->setDefault("minimap_shape_round", "true");

@@ -253,7 +253,6 @@ private:
 	// Digging animation frequency from item if specified, or -1.0f if null.
 	f32 m_digging_anim_freq_item = -1.0f;
 	f32 m_placing_anim_freq = 4.0f;
-	bool m_force_digging_anim_freq = false;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;

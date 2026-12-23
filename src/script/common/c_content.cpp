@@ -109,6 +109,21 @@ void read_item_definition(lua_State *L, int index,
 	}
 	lua_pop(L, 1);
 
+	getfloatfield(L, index, "wield_dig_anim_freq", def.wield_dig_anim_freq);
+
+	if (def.wield_dig_anim_freq > 0.0f)
+		def.wield_dig_anim_freq = std::clamp(def.wield_dig_anim_freq, 1.0f, 6.0f);
+	else
+		def.wield_dig_anim_freq = -1.0f;
+
+	// Set the default dig animation frequency when overriding hand item.
+	if (def.name.empty()) {
+		getboolfield(L, index, "wield_dig_anim_ignore_item", def.wield_dig_anim_ignore_item);
+
+		if (def.wield_dig_anim_freq >= 1.0f)
+			def.wield_dig_anim_freq_default = def.wield_dig_anim_freq;
+	}
+
 	int stack_max = getintfield_default(L, index, "stack_max", def.stack_max);
 	def.stack_max = rangelim(stack_max, 1, U16_MAX);
 
@@ -250,6 +265,15 @@ void push_item_definition_full(lua_State *L, const ItemDefinition &i)
 	lua_setfield(L, -2, "color");
 	push_v3f(L, i.wield_scale);
 	lua_setfield(L, -2, "wield_scale");
+
+	lua_pushnumber(L, i.wield_dig_anim_freq);
+	lua_setfield(L, -2, "wield_dig_anim_freq");
+
+	if (i.name.empty()) {
+		lua_pushboolean(L, i.wield_dig_anim_ignore_item);
+		lua_setfield(L, -2, "wield_dig_anim_ignore_item");
+	}
+
 	lua_pushinteger(L, i.stack_max);
 	lua_setfield(L, -2, "stack_max");
 	lua_pushnumber(L, i.range);
@@ -1561,7 +1585,6 @@ void push_tool_capabilities(lua_State *L,
 	setfloatfield(L, -1, "full_punch_interval", toolcap.full_punch_interval);
 	setintfield(L, -1, "max_drop_level", toolcap.max_drop_level);
 	setintfield(L, -1, "punch_attack_uses", toolcap.punch_attack_uses);
-	setfloatfield(L, -1, "digging_animation_frequency", toolcap.digging_animation_frequency);
 		// Create groupcaps table
 		lua_newtable(L);
 		// For each groupcap
@@ -1742,8 +1765,6 @@ ToolCapabilities read_tool_capabilities(
 	getfloatfield(L, table, "full_punch_interval", toolcap.full_punch_interval);
 	getintfield(L, table, "max_drop_level", toolcap.max_drop_level);
 	getintfield(L, table, "punch_attack_uses", toolcap.punch_attack_uses);
-	getfloatfield(L, table, "digging_animation_frequency", toolcap.digging_animation_frequency);
-
 	lua_getfield(L, table, "groupcaps");
 	if (lua_istable(L, -1)) {
 		int table_groupcaps = lua_gettop(L);

@@ -56,22 +56,19 @@ struct ToolCapabilities
 	int punch_attack_uses;
 	ToolGCMap groupcaps;
 	DamageGroup damageGroups;
-	float digging_animation_frequency;
 
 	ToolCapabilities(
 			float full_punch_interval_ = 1.4f,
 			int max_drop_level_ = 1,
 			const ToolGCMap &groupcaps_ = ToolGCMap(),
 			const DamageGroup &damageGroups_ = DamageGroup(),
-			int punch_attack_uses_ = 0,
-			float digging_animation_frequency_ = -1.0f
+			int punch_attack_uses_ = 0
 	):
 		full_punch_interval(full_punch_interval_),
 		max_drop_level(max_drop_level_),
 		punch_attack_uses(punch_attack_uses_),
 		groupcaps(groupcaps_),
-		damageGroups(damageGroups_),
-		digging_animation_frequency(digging_animation_frequency_)
+		damageGroups(damageGroups_)
 	{}
 
 	void serialize(std::ostream &os, u16 version) const;
