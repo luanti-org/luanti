@@ -718,7 +718,7 @@ bool Map::isOccluded(const v3s16 pos_camera, const v3s16 pos_target,
 		const v3f pos_node_f = pos_origin_f + direction * offset;
 		MapNode node = getNode(floatToInt(pos_node_f, BS));
 
-		// treat unloaded blocks and blank mesh-holding blocks as transparent
+		// treat unloaded blocks and ignore nodes as transparent
 		// Cannot see through light-blocking nodes --> occluded
 		if (node.getContent() != CONTENT_IGNORE &&
 				!m_nodedef->getLightingFlags(node).light_propagates) {
