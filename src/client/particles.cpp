@@ -321,6 +321,8 @@ ParticleSpawner::ParticleSpawner(
 		max_particles = p.amount * longestLife;
 	}
 
+	max_particles = std::min<size_t>(max_particles, 150000); // in case something goes wrong with the calculation
+
 	p_manager->reserveParticleSpace(max_particles * 1.2f);
 }
 
