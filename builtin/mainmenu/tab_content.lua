@@ -226,6 +226,20 @@ local function get_formspec(tabview, name, tabdata)
 			end
 		end
 
+		local lines = {}
+		if info.version ~= "" then
+			table.insert(lines, fgettext("Version:") .. " " .. info.version)
+		end
+		if #info.license > 0 then
+			table.insert(lines, fgettext("License:") .. " " .. table.concat(info.license, ", "))
+		end
+		if info.website ~= "" then
+			table.insert(lines, fgettext("Website:") .. " " .. info.website)
+		end
+		if #lines > 0 then
+			desc = desc .. "\n\n" .. core.formspec_escape(table.concat(lines, "\n"))
+		end
+
 		table.insert_all(retval, {
 			"image[7.1,0.2;3,2;", core.formspec_escape(modscreenshot), "]",
 			"label[10.5,1;", core.formspec_escape(title_and_name), "]",

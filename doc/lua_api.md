@@ -332,7 +332,7 @@ A `Settings` file that provides meta information about the mod.
 * `license`: A comma-separated list of SPDX license identifiers, matching ContentDB (see <https://spdx.org/licenses/>).
 * `website`: A website URL, starting with `http://` or `https://`.
 
-The engine only reads these fields and exposes them through `core.get_content_info()`, with no validation or UI display.
+The engine only reads these fields and exposes them through `core.get_content_info()`, with no validation.
 
 ### `screenshot.{png,jpg,jpeg}`
 
