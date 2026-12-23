@@ -15,6 +15,7 @@
 #include "node_visuals.h"
 #include "nodedef.h"
 #include "player.h" // CameraMode
+#include "localplayer.h" // getLighting
 #include "profiler.h"
 #include "settings.h"
 #include "camera.h"
@@ -1040,6 +1041,7 @@ void ClientMap::renderMap(video::IVideoDriver* driver, s32 pass)
 	const float animation_time = m_client->getAnimationTime();
 	const int crack = m_client->getCrackLevel();
 	const u32 daynight_ratio = m_client->getEnv().getDayNightRatio();
+	const Lighting &lighting = m_client->getEnv().getLocalPlayer()->getLighting();
 
 	const v3f camera_position = m_camera_position;
 
@@ -1099,7 +1101,7 @@ void ClientMap::renderMap(video::IVideoDriver* driver, s32 pass)
 					mesh_animate_count < (m_control.range_all ? 200 : 50)) {
 
 				bool animated = block_mesh->animate(faraway, animation_time,
-					crack, daynight_ratio);
+					crack, daynight_ratio, lighting.sky_light);
 				if (animated)
 					mesh_animate_count++;
 			} else {

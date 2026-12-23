@@ -2088,6 +2088,13 @@ void Server::SendSetLighting(session_t peer_id, const Lighting &lighting)
 		pkt.putRawString(reinterpret_cast<const char*>(s.light_curve), sizeof(s.light_curve));
 	pkt << s.ao_gamma;
 
+	pkt << lighting.sky_light.color_offset.X
+			<< lighting.sky_light.color_offset.Y
+			<< lighting.sky_light.color_offset.Z
+			<< lighting.sky_light.color_ratio_coef.X
+			<< lighting.sky_light.color_ratio_coef.Y
+			<< lighting.sky_light.color_ratio_coef.Z;
+
 	Send(&pkt);
 }
 
