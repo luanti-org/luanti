@@ -439,7 +439,15 @@ int ModApiMainMenu::l_get_content_info(lua_State *L)
 	lua_pushstring(L, spec.version.c_str());
 	lua_setfield(L, -2, "version");
 
-	lua_pushstring(L, spec.license.c_str());
+	lua_newtable(L);
+	int i = 1;
+	for (const auto &part : str_split(spec.license, ',')) {
+		auto id = trim(part);
+		if (id.empty())
+			continue;
+		lua_pushlstring(L, id.data(), id.size());
+		lua_rawseti(L, -2, i++);
+	}
 	lua_setfield(L, -2, "license");
 
 	lua_pushstring(L, spec.website.c_str());
