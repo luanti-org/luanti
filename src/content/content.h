@@ -36,7 +36,7 @@ struct ContentSpec
 	/// Human-readable version string
 	std::string version;
 
-	/// SPDX license identifier
+	/// Comma-separated list of SPDX license identifiers
 	std::string license;
 
 	/// Website URL
