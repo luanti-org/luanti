@@ -1724,6 +1724,10 @@ bool ClientMap::isMeshOccluded(MapBlock *mesh_block, u16 mesh_size, v3s16 cam_po
 		}
 	}
 
+	// camera is inside the mesh bounds, so no side faces it
+	if (!check_axis[0] && !check_axis[1] && !check_axis[2])
+		return false;
+
 	std::vector<bool> processed_blocks(mesh_size * mesh_size * mesh_size);
 
 	// scan the side
