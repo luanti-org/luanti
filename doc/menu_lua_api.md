@@ -346,6 +346,9 @@ Package - content which is downloadable from the content db, may or may not be i
           textdomain = "textdomain", -- textdomain to translate title / description with
           depends          = {"mod", "names"}, -- mods only
           optional_depends = {"mod", "names"}, -- mods only
+          version          = "Human readable version", -- "" if unset
+          license          = {"MIT", "CC-BY-SA-4.0"}, -- empty table if unset
+          website          = "https://example.com", -- "" if unset
       }
       ```
 * `core.get_mod_list(path, virtual_path)`

@@ -38,6 +38,9 @@ A key-value config file with the following keys:
 * `textdomain`: Textdomain used to translate title and description.
   Defaults to the texture pack name.
   See [Translating content meta](lua_api.md#translating-content-meta).
+* `version`: A human-readable version string written by the author.
+* `license`: A comma-separated list of SPDX license identifiers, matching ContentDB (see <https://spdx.org/licenses/>).
+* `website`: A website URL, starting with `http://` or `https://`.
 
 ### `description.txt`
 **Deprecated**, you should use texture_pack.conf instead.
