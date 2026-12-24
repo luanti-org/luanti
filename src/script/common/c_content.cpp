@@ -116,11 +116,6 @@ void read_item_definition(lua_State *L, int index,
 	else
 		def.wield_dig_anim_freq = -1.0f;
 
-	// Set the default dig animation frequency when overriding hand item.
-	if (def.name.empty()) {
-		getboolfield(L, index, "wield_dig_anim_ignore_item", def.wield_dig_anim_ignore_item);
-	}
-
 	int stack_max = getintfield_default(L, index, "stack_max", def.stack_max);
 	def.stack_max = rangelim(stack_max, 1, U16_MAX);
 
@@ -262,15 +257,8 @@ void push_item_definition_full(lua_State *L, const ItemDefinition &i)
 	lua_setfield(L, -2, "color");
 	push_v3f(L, i.wield_scale);
 	lua_setfield(L, -2, "wield_scale");
-
 	lua_pushnumber(L, i.wield_dig_anim_freq);
 	lua_setfield(L, -2, "wield_dig_anim_freq");
-
-	if (i.name.empty()) {
-		lua_pushboolean(L, i.wield_dig_anim_ignore_item);
-		lua_setfield(L, -2, "wield_dig_anim_ignore_item");
-	}
-
 	lua_pushinteger(L, i.stack_max);
 	lua_setfield(L, -2, "stack_max");
 	lua_pushnumber(L, i.range);

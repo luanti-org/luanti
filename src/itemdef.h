@@ -100,7 +100,6 @@ struct ItemDefinition
 	video::SColor color; // The fallback color of the node.
 	v3f wield_scale;
 	f32 wield_dig_anim_freq;
-	static bool wield_dig_anim_ignore_item;
 
 	/*
 		Item stack and interaction properties

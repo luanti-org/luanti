@@ -16,8 +16,6 @@
 #include <algorithm>
 #include <sstream>
 
-bool ItemDefinition::wield_dig_anim_ignore_item = false;
-
 TouchInteraction::TouchInteraction()
 {
 	pointed_nothing = TouchInteractionMode_USER;
@@ -275,7 +273,6 @@ void ItemDefinition::serialize(std::ostream &os, u16 protocol_version) const
 	}
 
 	writeF32(os, wield_dig_anim_freq);
-	writeU8(os, wield_dig_anim_ignore_item);
 }
 
 void ItemDefinition::deSerialize(std::istream &is, u16 protocol_version)
@@ -381,7 +378,6 @@ void ItemDefinition::deSerialize(std::istream &is, u16 protocol_version)
 			break;
 
 		wield_dig_anim_freq = readF32(is);
-		wield_dig_anim_ignore_item = readU8(is);
 	} while (0);
 }
 

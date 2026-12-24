@@ -144,7 +144,7 @@ f32 Camera::getHandAnimationFreq() const
 	if (m_digging_button == 1)
 		return m_placing_anim_freq;
 
-	if (!ItemDefinition::wield_dig_anim_ignore_item && m_digging_anim_freq_item > 0.0f)
+	if (m_digging_anim_freq_item > 0.0f)
 		return m_digging_anim_freq_item;
 
 	return m_digging_anim_freq;
