@@ -119,9 +119,6 @@ void read_item_definition(lua_State *L, int index,
 	// Set the default dig animation frequency when overriding hand item.
 	if (def.name.empty()) {
 		getboolfield(L, index, "wield_dig_anim_ignore_item", def.wield_dig_anim_ignore_item);
-
-		if (def.wield_dig_anim_freq >= 1.0f)
-			def.wield_dig_anim_freq_default = def.wield_dig_anim_freq;
 	}
 
 	int stack_max = getintfield_default(L, index, "stack_max", def.stack_max);

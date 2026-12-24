@@ -147,7 +147,7 @@ f32 Camera::getHandAnimationFreq() const
 	if (!ItemDefinition::wield_dig_anim_ignore_item && m_digging_anim_freq_item > 0.0f)
 		return m_digging_anim_freq_item;
 
-	return ItemDefinition::wield_dig_anim_freq_default;
+	return m_digging_anim_freq;
 }
 
 void Camera::step(f32 dtime)
@@ -791,6 +791,9 @@ void Camera::updateWieldedTool()
 		m_wield_item_next
 			.getDefinition(m_client->idef())
 			.wield_dig_anim_freq;
+
+	if (const f32 f = m_client->idef()->get("").wield_dig_anim_freq; f >= 1.0f)
+		m_digging_anim_freq = f;
 
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color, m_client->getAnimationTime());
 }
