@@ -249,8 +249,6 @@ private:
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
 
-	// Digging animation frequency from item if specified, or -1.0f if null.
-	f32 m_digging_anim_freq_item = -1.0f;
 	f32 m_digging_anim_freq = 3.5f;
 	f32 m_placing_anim_freq = 4.0f;
 
