@@ -16,6 +16,8 @@ enum E_VERTEX_ATTRIBUTES
 	EVA_BINORMAL,
 	EVA_WEIGHTS,
 	EVA_JOINT_IDS,
+	EVA_AUX_LIGHT,
+	EVA_AUX_AO,
 	EVA_COUNT
 };
 
@@ -31,6 +33,8 @@ const char *const sBuiltInVertexAttributeNames[] = {
 		"inVertexBinormal",
 		"inVertexWeights",
 		"inVertexJointIDs",
+		"inVertexAuxLight",
+		"inVertexAuxAo",
 		0,
 	};
 

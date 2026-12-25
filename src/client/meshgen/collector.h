@@ -23,18 +23,17 @@ struct PreMeshBuffer
 		return indices.empty();
 	}
 
-	/// @brief Colorizes vertices as indicated by tile layer
+	/// @brief Colorizes vertices as indicated by tile layer and moves the
+	/// light data packed in the vertex color into the AuxLight/AuxAo
+	/// vertex fields
 	void applyTileColor()
 	{
 		video::SColor tc = layer.color;
-		if (tc == video::SColor(0xFFFFFFFF))
-			return;
 		for (auto &vertex : vertices) {
-			video::SColor *c = &vertex.Color;
-			c->set(c->getAlpha(),
-				c->getRed() * tc.getRed() / 255U,
-				c->getGreen() * tc.getGreen() / 255U,
-				c->getBlue() * tc.getBlue() / 255U);
+			vertex.AuxAo = vertex.Color.getRed();
+			vertex.AuxLight = vertex.Color.getGreen();
+			vertex.Color = video::SColor(vertex.Color.getAlpha(),
+					tc.getRed(), tc.getGreen(), tc.getBlue());
 		}
 	}
 

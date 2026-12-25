@@ -21,6 +21,8 @@
 #include "COpenGLMaterialRenderer.h"
 #include "COpenGLSLMaterialRenderer.h"
 
+#include "EVertexAttributes.h"
+
 #include "COpenGLCoreTexture.h"
 #include "COpenGLCoreRenderTarget.h"
 
@@ -647,6 +649,21 @@ void COpenGLDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCoun
 			glVertexPointer(3, GL_FLOAT, sizeof(S3DVertex), 0);
 		}
 
+		{
+			const std::pair<E_VERTEX_ATTRIBUTES, size_t> aux_light_attributes[] = {
+					{EVA_AUX_LIGHT, offsetof(S3DVertex, AuxLight)},
+					{EVA_AUX_AO, offsetof(S3DVertex, AuxAo)}};
+			for (const auto &[index, offset] : aux_light_attributes) {
+				GL.EnableVertexAttribArray(index);
+				if (vertices)
+					GL.VertexAttribPointer(index, 1, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(S3DVertex),
+							static_cast<const u8 *>(vertices) + offset);
+				else
+					GL.VertexAttribPointer(index, 1, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(S3DVertex),
+							buffer_offset(offset));
+			}
+		}
+
 		if (Feature.MaxTextureUnits > 0 && CacheHandler->getTextureCache()[1]) {
 			CacheHandler->setClientActiveTexture(GL_TEXTURE0 + 1);
 			glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -708,6 +725,11 @@ void COpenGLDriver::drawVertexPrimitiveList(const void *vertices, u32 vertexCoun
 	}
 
 	renderArray(indexList, primitiveCount, pType, iType);
+
+	if (vType == EVT_STANDARD) {
+		GL.DisableVertexAttribArray(EVA_AUX_LIGHT);
+		GL.DisableVertexAttribArray(EVA_AUX_AO);
+	}
 
 	if (Feature.MaxTextureUnits > 0) {
 		if (vType == EVT_TANGENTS) {
