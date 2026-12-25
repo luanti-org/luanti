@@ -127,6 +127,7 @@ ItemDefinition& ItemDefinition::operator=(const ItemDefinition &def)
 	wield_image = def.wield_image;
 	wield_overlay = def.wield_overlay;
 	wield_scale = def.wield_scale;
+	wield_dig_anim_freq = def.wield_dig_anim_freq;
 	stack_max = def.stack_max;
 	usable = def.usable;
 	liquids_pointable = def.liquids_pointable;
@@ -175,6 +176,7 @@ void ItemDefinition::reset()
 	palette_image.clear();
 	color = video::SColor(0xFFFFFFFF);
 	wield_scale = v3f(1.0f);
+	wield_dig_anim_freq = -1.0f;
 	stack_max = 99;
 	usable = false;
 	liquids_pointable = false;
@@ -269,6 +271,8 @@ void ItemDefinition::serialize(std::ostream &os, u16 protocol_version) const
 	} else {
 		writeU8(os, 0);
 	}
+
+	writeF32(os, wield_dig_anim_freq);
 }
 
 void ItemDefinition::deSerialize(std::istream &is, u16 protocol_version)
@@ -369,6 +373,11 @@ void ItemDefinition::deSerialize(std::istream &is, u16 protocol_version)
 
 		if (readU8(is)) // "have wear bar params"
 			wear_bar_params = WearBarParams::deserialize(is);
+
+		if (!canRead(is))
+			break;
+
+		wield_dig_anim_freq = readF32(is);
 
 		//if (!canRead(is))
 		//	break;

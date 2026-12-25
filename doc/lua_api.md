@@ -10942,6 +10942,9 @@ Used by `core.register_node`, `core.register_craftitem`, and
     wield_scale = {x = 1, y = 1, z = 1},
     -- Scale for the item when held in hand
 
+    wield_dig_anim_freq = 3.5f,
+    -- Change the speed of the digging animation when held in hand, between 1.0 and 6.0
+
     palette = "",
     -- An image file containing the palette of a node.
     -- You can set the currently used color as the "palette_index" field of

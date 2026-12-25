@@ -187,6 +187,7 @@ private:
 	std::array<core::plane3d<f32>, 4> getFrustumCullPlanes() const;
 
 	void updateWieldedTool();
+	f32 getHandAnimationFreq() const;
 
 	// Nodes
 	scene::ISceneNode *m_playernode = nullptr;
@@ -247,6 +248,9 @@ private:
 	// If 0, left-click digging animation
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
+
+	f32 m_digging_anim_freq = 3.5f;
+	f32 m_placing_anim_freq = 4.0f;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;
