@@ -89,7 +89,6 @@ void Camera::readSettings()
 	m_cache_fov                 = g_settings->getFloat("fov", 45.0f, 160.0f);
 	m_arm_inertia               = g_settings->getBool("arm_inertia");
 	m_show_nametag_backgrounds  = g_settings->getBool("show_nametag_backgrounds");
-
 	m_placing_anim_freq = 1.0f / g_settings->getFloat("repeat_place_time");
 }
 

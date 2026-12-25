@@ -378,6 +378,10 @@ void ItemDefinition::deSerialize(std::istream &is, u16 protocol_version)
 			break;
 
 		wield_dig_anim_freq = readF32(is);
+
+		//if (!canRead(is))
+		//	break;
+		// Add new code here
 	} while (0);
 }
 

@@ -1750,6 +1750,7 @@ ToolCapabilities read_tool_capabilities(
 	getfloatfield(L, table, "full_punch_interval", toolcap.full_punch_interval);
 	getintfield(L, table, "max_drop_level", toolcap.max_drop_level);
 	getintfield(L, table, "punch_attack_uses", toolcap.punch_attack_uses);
+
 	lua_getfield(L, table, "groupcaps");
 	if (lua_istable(L, -1)) {
 		int table_groupcaps = lua_gettop(L);
