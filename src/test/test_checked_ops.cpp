@@ -2,14 +2,13 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2026 cplir-c
 
-#include <cstdint>
 #include <functional>
 #include <type_traits>
 #include <limits>
 #include <optional>
-#include <ostream>
-#include <typeinfo>
+#include <vector>
 
+#define CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER 1
 #include "catch.h"
 
 #include "irrlichttypes.h"
@@ -133,7 +132,7 @@ TEST_CASE("fixed checked (*) tests") {
 	SECTION( "~0 * 2 overflows for unsigned" ) {
 		testExpectedMul<s32>(~s32(0), 2, false, -2);
 		testExpectedMul<s64>(~s64(0), 2, false, -2);
-		testExpectedMul<u32>(~s32(0), 2, true, 0 /* stays the same */ );
+		testExpectedMul<u32>(~u32(0), 2, true, 0 /* stays the same */ );
 		testExpectedMul<u64>(~u64(0), 2, true, 0 /* stays the same */ );
 		testExpectedMul<s32>(2, ~s32(0), false, -2);
 		testExpectedMul<s64>(2, ~s64(0), false, -2);
@@ -194,7 +193,7 @@ static constexpr auto higher_val()
 #endif
 }
 
-#ifdef __SIZE_INT128__
+#ifdef __SIZEOF_INT128__
 #define MAYBE_KEEP_INT64(...) __VA_ARGS__
 #else
 #define MAYBE_KEEP_INT64(...) /**/
@@ -227,8 +226,8 @@ TEMPLATE_TEST_CASE("random checked operation tests", "", \
 
 	if constexpr (sizeof(T) == 1) {
 		SECTION( "exhaustive 8-bit" ) {
-			T a = GENERATE(range(MIN<T>, MAX<T>));
-			T b = GENERATE(range(MIN<T>, MAX<T>));
+			T a = (T) GENERATE(range((int) MIN<T>, 1 + (int) MAX<T>));
+			T b = (T) GENERATE(range((int) MIN<T>, 1 + (int) MAX<T>));
 
 			test_all_ops_vs_widened<T, Higher>(a, b);
 		}

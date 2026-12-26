@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Copyright (C) 2026 cplir-c
 
+#pragma once
+
 #include <type_traits>
 #include <cstdint>
 #include <limits>
@@ -13,16 +15,16 @@ namespace checked {
 
 // These functions return true on overflow, and false otherwise.
 //
-// It is unspecifified whether *result is modified on overflow.
+// It is unspecified whether *result is modified on overflow.
 
 template<typename T>
-constexpr bool add(T a, T b, T *result);
+bool add(T a, T b, T *result);
 
 template<typename T>
-constexpr bool sub(T a, T b, T *result);
+bool sub(T a, T b, T *result);
 
 template<typename T>
-constexpr bool mul(T a, T b, T *result);
+bool mul(T a, T b, T *result);
 
 // Potentially clearer: std::optional interface
 template<typename T, bool op(T, T, T *result)>
@@ -53,6 +55,16 @@ template<typename T>
 std::optional<T> mul(T a, T b)
 {
 	return wrap_in_optional<T, mul<T>>(a, b);
+}
+
+
+// Assert that the given type is an integral type
+template<typename T>
+constexpr void assert_integral()
+{
+	static_assert( std::is_integral_v<T>,
+		"checked add(), sub(), and mul() can only operate on "
+		"an integral argument between 1 and 8 bytes in size" );
 }
 
 
@@ -123,22 +135,15 @@ static constexpr bool checked_op(T a, T b, T *result)
 
 // We have some builtins!
 template<typename T>
-constexpr bool add(T a, T b, T *result)
+bool add(T a, T b, T *result)
 {
-	// These two branches allow checked add to be constant-evaluated
-	// (run at compile time)
-	//
-	// The `__builtin_is_constant_evaluated` branch can't be `if constexpr` because then
-	// the condition would always be evaluated at compile time (returning true),
-	// instead of detecting whether it's this call is at runtime and using builtins if so.
+	assert_integral<T>();
 	if constexpr (sizeof(T) < 4) {
 		// Builtins only go down to int-size.
 		//
 		// See this comment on Luanti PR 17656, among others:
 		//     https://github.com/luanti-org/luanti/pull/17656#discussion_r4985161142
 		return check_widening<T, std::plus>(a, b, result);
-	} else if (__builtin_is_constant_evaluated()) {
-		return checked_op<T, add_overflows<T>, std::plus<T>>(a, b, result);
 	}
 	if constexpr (std::is_signed_v<T>) {
 		if constexpr (std::is_same_v<T, int>) {
@@ -159,13 +164,11 @@ constexpr bool add(T a, T b, T *result)
 	}
 }
 template<typename T>
-constexpr bool sub(T a, T b, T *result)
+bool sub(T a, T b, T *result)
 {
-	// These two branches allow constant-evaluation; see add(T, T, T *) for details
+	assert_integral<T>();
 	if constexpr (sizeof(T) < 4) {
 		return check_widening<T, std::minus>(a, b, result);
-	} else if (__builtin_is_constant_evaluated()) {
-		return checked_op<T, sub_overflows<T>, std::minus<T>>(a, b, result);
 	}
 	if constexpr (std::is_signed_v<T>) {
 		if constexpr (std::is_same_v<T, int>) {
@@ -187,13 +190,11 @@ constexpr bool sub(T a, T b, T *result)
 }
 
 template<typename T>
-constexpr bool mul(T a, T b, T *result)
+bool mul(T a, T b, T *result)
 {
-	// These two branches allow constant-evaluation; see add(T, T, T *) for details
+	assert_integral<T>();
 	if constexpr (sizeof(T) < 4) {
 		return check_widening<T, std::multiplies>(a, b, result);
-	} else if (__builtin_is_constant_evaluated()) {
-		return checked_op<T, mul_overflows<T>, std::multiplies<T>>(a, b, result);
 	}
 	if constexpr (std::is_signed_v<T>) {
 		if constexpr (std::is_same_v<T, int>) {
@@ -221,8 +222,9 @@ constexpr bool mul(T a, T b, T *result)
 // but that sounds more annoying.
 
 template<typename T>
-constexpr bool add(T a, T b, T *result)
+bool add(T a, T b, T *result)
 {
+	assert_integral<T>();
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::plus>(a, b, result);
 	} else {
@@ -233,8 +235,9 @@ constexpr bool add(T a, T b, T *result)
 }
 
 template<typename T>
-constexpr bool sub(T a, T b, T *result)
+bool sub(T a, T b, T *result)
 {
+	assert_integral<T>();
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::minus>(a, b, result);
 	} else {
@@ -245,8 +248,9 @@ constexpr bool sub(T a, T b, T *result)
 }
 
 template<typename T>
-constexpr bool mul(T a, T b, T *result)
+bool mul(T a, T b, T *result)
 {
+	assert_integral<T>();
 	if constexpr (sizeof(T) <= 4) {
 		return check_widening<T, std::multiplies>(a, b, result);
 	} else {
