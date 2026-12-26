@@ -660,6 +660,7 @@ void GUIFormSpecMenu::parseCheckbox(parserData *data, const std::string &element
 			data->current_parent, spec.fid, spec.flabel.c_str());
 
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 
 	spec.sound = style.get(StyleSpec::SOUND, "");
 
@@ -728,6 +729,7 @@ void GUIFormSpecMenu::parseScrollBar(parserData *data, const std::string &elemen
 			spec.fid, rect, is_horizontal, m_tsrc);
 
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 	e->setNotClipped(style.getBool(StyleSpec::NOCLIP, false));
 	e->setArrowsVisible(data->scrollbar_options.arrow_visiblity);
 
@@ -1082,6 +1084,8 @@ void GUIFormSpecMenu::parseButton(parserData *data, const std::string &element)
 	}
 
 	auto style = getStyleForElement(data->type, name, (data->type != "button") ? "button" : "");
+	setFocusOutlineStyle(spec, data->type, name,
+			(data->type != "button") ? "button" : "");
 
 	spec.sound = style[StyleSpec::STATE_DEFAULT].get(StyleSpec::SOUND, "");
 
@@ -1282,6 +1286,7 @@ void GUIFormSpecMenu::parseTable(parserData *data, const std::string &element)
 
 	// Apply styling before calculating the cell sizes
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 	e->setNotClipped(style.getBool(StyleSpec::NOCLIP, false));
 	e->setOverrideFont(style.getFont());
 
@@ -1371,6 +1376,7 @@ void GUIFormSpecMenu::parseTextList(parserData *data, const std::string &element
 		e->setSelected(stoi(str_initial_selection));
 
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 	e->setNotClipped(style.getBool(StyleSpec::NOCLIP, false));
 	e->setOverrideFont(style.getFont());
 
@@ -1429,6 +1435,7 @@ void GUIFormSpecMenu::parseDropDown(parserData *data, const std::string &element
 	spec.send = true;
 
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 
 	gui::IGUIComboBox *e = Environment->addComboBox(rect, data->current_parent,
 			spec.fid);
@@ -1525,6 +1532,7 @@ void GUIFormSpecMenu::parsePwdField(parserData *data, const std::string &element
 			data->current_parent, spec.fid);
 
 	auto style = getDefaultStyleForElement(data->type, name, "field");
+	setFocusOutlineStyle(spec, data->type, name, "field");
 
 	if (!style.getBool(StyleSpec::EDITABLE, true)) {
 		e->setWritable(false);
@@ -1565,6 +1573,7 @@ void GUIFormSpecMenu::createTextField(parserData *data, FieldSpec &spec,
 	core::rect<s32> &rect, bool is_multiline)
 {
 	auto style = getDefaultStyleForElement(data->type, spec.fname);
+	setFocusOutlineStyle(spec, data->type, spec.fname);
 
 	bool is_editable = !spec.fname.empty();
 	if (!is_editable && !is_multiline) {
@@ -1810,6 +1819,7 @@ void GUIFormSpecMenu::parseHyperText(parserData *data, const std::string &elemen
 
 	auto style = getDefaultStyleForElement(data->type, spec.fname);
 	spec.sound = style.get(StyleSpec::SOUND, "");
+	setFocusOutlineStyle(spec, data->type, spec.fname);
 
 	GUIHyperText *e = new GUIHyperText(spec.flabel.c_str(), Environment,
 			data->current_parent, spec.fid, rect, m_client, m_tsrc,
@@ -2205,6 +2215,7 @@ void GUIFormSpecMenu::parseImageButton(parserData *data, const std::string &elem
 	}
 
 	auto style = getStyleForElement(data->type, spec.fname);
+	setFocusOutlineStyle(spec, data->type, spec.fname);
 
 	spec.sound = style[StyleSpec::STATE_DEFAULT].get(StyleSpec::SOUND, "");
 
@@ -2318,6 +2329,7 @@ void GUIFormSpecMenu::parseTabHeader(parserData *data, const std::string &elemen
 	e->setTabHeight(geom.Y);
 
 	auto style = getDefaultStyleForElement(data->type, name);
+	setFocusOutlineStyle(spec, data->type, name);
 
 	spec.sound = style.get(StyleSpec::SOUND, "");
 
@@ -2401,6 +2413,7 @@ void GUIFormSpecMenu::parseItemImageButton(parserData *data, const std::string &
 			item_name, m_client);
 
 	auto style = getStyleForElement(data->type, spec_btn.fname, "image_button");
+	setFocusOutlineStyle(spec_btn, data->type, spec_btn.fname, "image_button");
 
 	spec_btn.sound = style[StyleSpec::STATE_DEFAULT].get(StyleSpec::SOUND, "");
 
@@ -3878,25 +3891,37 @@ void GUIFormSpecMenu::drawMenu()
 			cursor_control->setActiveIcon(ECI_NORMAL);
 	}
 
-	// Draw white outline around keyboard-focused form elements.
+	// Draw outline around keyboard-focused form elements with styleable properties.
 	const gui::IGUIElement *focused = Environment->getFocus();
-	if (focused && m_show_focus && focused->isTabStop() ) {
+	if (focused && m_show_focus && focused->isTabStop()) {
 		core::rect<s32> rect = focused->getAbsoluteClippingRect();
-		const video::SColor white(255, 255, 255, 255);
-		const s32 border = 2;
 
-		driver->draw2DRectangle(white,
-			core::rect<s32>(rect.UpperLeftCorner.X, rect.UpperLeftCorner.Y,
-				rect.LowerRightCorner.X, rect.UpperLeftCorner.Y + border), nullptr);
-		driver->draw2DRectangle(white,
-			core::rect<s32>(rect.UpperLeftCorner.X, rect.LowerRightCorner.Y - border,
-				rect.LowerRightCorner.X, rect.LowerRightCorner.Y), nullptr);
-		driver->draw2DRectangle(white,
-			core::rect<s32>(rect.UpperLeftCorner.X, rect.UpperLeftCorner.Y,
-				rect.UpperLeftCorner.X + border, rect.LowerRightCorner.Y), nullptr);
-		driver->draw2DRectangle(white,
-			core::rect<s32>(rect.LowerRightCorner.X - border, rect.UpperLeftCorner.Y,
-				rect.LowerRightCorner.X, rect.LowerRightCorner.Y), nullptr);
+		video::SColor outline_color(255, 255, 255, 255);
+		s32 outline_width = 2;
+		s32 outline_offset = 0;
+
+		for (const gui::IGUIElement *el = focused; el != nullptr; el = el->getParent()) {
+			const FieldSpec *field = getSpecByID(el->getID());
+			if (field) {
+				outline_color = field->outline_color;
+				outline_width = field->outline_width;
+				outline_offset = field->outline_offset;
+				break;
+			}
+		}
+
+		driver->draw2DRectangle(outline_color,
+			core::rect<s32>(rect.UpperLeftCorner.X - outline_offset - outline_width, rect.UpperLeftCorner.Y - outline_offset - outline_width,
+				rect.LowerRightCorner.X + outline_offset + outline_width, rect.UpperLeftCorner.Y - outline_offset), nullptr);
+		driver->draw2DRectangle(outline_color,
+			core::rect<s32>(rect.UpperLeftCorner.X - outline_offset - outline_width, rect.LowerRightCorner.Y + outline_offset,
+				rect.LowerRightCorner.X + outline_offset + outline_width, rect.LowerRightCorner.Y + outline_offset + outline_width), nullptr);
+		driver->draw2DRectangle(outline_color,
+			core::rect<s32>(rect.UpperLeftCorner.X - outline_offset - outline_width, rect.UpperLeftCorner.Y - outline_offset,
+				rect.UpperLeftCorner.X - outline_offset, rect.LowerRightCorner.Y + outline_offset), nullptr);
+		driver->draw2DRectangle(outline_color,
+			core::rect<s32>(rect.LowerRightCorner.X + outline_offset, rect.UpperLeftCorner.Y - outline_offset,
+				rect.LowerRightCorner.X + outline_offset + outline_width, rect.LowerRightCorner.Y + outline_offset), nullptr);
 	}
 
 	for (HyperTipSpec &spec : m_hypertips) {
@@ -3994,7 +4019,7 @@ void GUIFormSpecMenu::autoScroll()
 		return;
 
 	// Only process if focus changed or this is the first focus
-	if (focus == m_last_focused && m_last_focused != nullptr)
+	if (focus == m_last_focused)
 		return;
 
 	bool first_focus = (m_last_focused == nullptr);
@@ -5554,6 +5579,34 @@ std::array<StyleSpec, StyleSpec::NUM_STATES> GUIFormSpecMenu::getStyleForElement
 	}
 
 	return ret;
+}
+
+void GUIFormSpecMenu::setFocusOutlineStyle(FieldSpec &spec, const std::string &type,
+		const std::string &name, const std::string &parent_type)
+{
+	auto styles = getStyleForElement(type, name, parent_type);
+	const StyleSpec &focused_visible_style = styles[StyleSpec::STATE_FOCUSED_VISIBLE];
+	const StyleSpec &focused_style = styles[StyleSpec::STATE_FOCUSED];
+
+	auto get_style = [&](StyleSpec::Property prop) -> const StyleSpec * {
+		if (focused_visible_style.hasProperty(prop))
+			return &focused_visible_style;
+		if (focused_style.hasProperty(prop))
+			return &focused_style;
+		return nullptr;
+	};
+
+	if (const StyleSpec *style = get_style(StyleSpec::OUTLINE_COLOR))
+		spec.outline_color = style->getColor(StyleSpec::OUTLINE_COLOR,
+				spec.outline_color);
+
+	if (const StyleSpec *style = get_style(StyleSpec::OUTLINE_WIDTH))
+		spec.outline_width = std::max(1, std::min(style->getInt(
+				StyleSpec::OUTLINE_WIDTH, spec.outline_width), 20));
+
+	if (const StyleSpec *style = get_style(StyleSpec::OUTLINE_OFFSET))
+		spec.outline_offset = std::max(-10, std::min(style->getInt(
+				StyleSpec::OUTLINE_OFFSET, spec.outline_offset), 10));
 }
 
 double GUIFormSpecMenu::getFixedImgsize(double screen_dpi, double gui_scaling)
