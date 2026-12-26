@@ -14,6 +14,8 @@
 #include "serverenvironment.h"
 #include "util/serialize.h"
 
+#include <algorithm>
+
 LuaEntitySAO::LuaEntitySAO(ServerEnvironment *env, v3f pos, const std::string &data)
 	: UnitSAO(env, pos)
 {
@@ -236,13 +238,21 @@ void LuaEntitySAO::step(float dtime, bool send_recommended)
 		} else if(m_last_sent_position_timer > 0.2){
 			minchange = 0.05*BS;
 		}
-		float move_d = getBasePosition().getDistanceFrom(m_last_sent_position);
-		move_d += m_last_sent_move_precision;
+		float pos_d = getBasePosition().getDistanceFrom(m_last_sent_position);
+		float move_d = pos_d + m_last_sent_move_precision;
 		float vel_d = m_velocity.getDistanceFrom(m_last_sent_velocity);
-		if (move_d > minchange || vel_d > minchange ||
-				std::fabs(m_rotation.X - m_last_sent_rotation.X) > 1.0f ||
-				std::fabs(m_rotation.Y - m_last_sent_rotation.Y) > 1.0f ||
-				std::fabs(m_rotation.Z - m_last_sent_rotation.Z) > 1.0f) {
+		float rot_d = std::max({
+			std::fabs(m_rotation.X - m_last_sent_rotation.X),
+			std::fabs(m_rotation.Y - m_last_sent_rotation.Y),
+			std::fabs(m_rotation.Z - m_last_sent_rotation.Z)});
+		// Bound the interval between updates for objects that are actually
+		// moving or rotating but below the normal thresholds below.
+		const float force_send_interval =
+				3.0f * m_env->getSendRecommendedInterval();
+		const bool force_send = m_last_sent_position_timer > force_send_interval &&
+			(pos_d > 0.001f * BS || rot_d > 0.01f);
+		if (force_send || move_d > minchange || vel_d > minchange ||
+				rot_d > 1.0f) {
 
 			sendPosition(true, false);
 		}
@@ -525,6 +535,7 @@ void LuaEntitySAO::sendPosition(bool do_interpolate, bool is_movement_end)
 	// Send attachment updates instantly to the client prior updating position
 	sendOutdatedData();
 
+	const f32 sample_dt = m_last_sent_position_timer;
 	m_last_sent_move_precision = getBasePosition().getDistanceFrom(
 			m_last_sent_position);
 	m_last_sent_position_timer = 0;
@@ -543,7 +554,8 @@ void LuaEntitySAO::sendPosition(bool do_interpolate, bool is_movement_end)
 		do_interpolate,
 		is_movement_end,
 		update_interval,
-		m_rotation_interpolate
+		m_rotation_interpolate,
+		sample_dt
 	);
 	// Reset per-update rotation interpolation flag to default
 	m_rotation_interpolate = true;

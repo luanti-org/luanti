@@ -206,6 +206,8 @@ private:
 	IntervalLimiter m_node_hurt_interval;
 
 	bool m_position_not_sent = false;
+	/// Server time since the last position update, sent to clients
+	f32 m_last_sent_position_timer = 0.0f;
 
 	// Cached privileges for enforcement
 	std::set<std::string> m_privs;

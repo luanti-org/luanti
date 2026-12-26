@@ -2072,6 +2072,11 @@ cloud_radius (Cloud radius) int 12 8 62
 #    down the rate of mesh updates, which can help reduce jitter.
 mesh_generation_interval (Mapblock mesh generation delay) int 0 0 25
 
+#    How many seconds remote objects (mobs, players, items) are rendered behind
+#    the newest received position update. Higher values hide network jitter
+#    better, but add latency to their movement.
+ao_interp_delay (Active object interpolation delay) float 0.3 0.05 0.5
+
 #    Number of threads to use for mesh generation.
 #    Value of 0 (default) will let Luanti automatically choose the number of threads.
 mesh_generation_threads (Mapblock mesh generation threads) int 0 0 8

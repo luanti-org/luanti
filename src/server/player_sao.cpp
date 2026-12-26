@@ -257,6 +257,7 @@ void PlayerSAO::step(float dtime, bool send_recommended)
 	m_move_pool.add(dtime);
 	m_time_from_last_teleport += dtime;
 	m_time_from_last_punch += dtime;
+	m_last_sent_position_timer += dtime;
 	m_nocheat_dig_time += dtime;
 	m_max_speed_override_time = MYMAX(m_max_speed_override_time - dtime, 0.0f);
 
@@ -290,6 +291,8 @@ void PlayerSAO::step(float dtime, bool send_recommended)
 
 	if (m_position_not_sent) {
 		m_position_not_sent = false;
+		const f32 sample_dt = m_last_sent_position_timer;
+		m_last_sent_position_timer = 0.0f;
 		float update_interval = m_env->getSendRecommendedInterval();
 		v3f pos;
 		// When attached, the position is only sent to clients where the
@@ -306,7 +309,9 @@ void PlayerSAO::step(float dtime, bool send_recommended)
 			m_rotation,
 			true,
 			false,
-			update_interval
+			update_interval,
+			true,
+			sample_dt
 		);
 		// create message and add to list
 		m_messages_out.emplace(getId(), false, str);

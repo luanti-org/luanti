@@ -437,7 +437,7 @@ std::string UnitSAO::generateUpdateArmorGroupsCommand() const
 std::string UnitSAO::generateUpdatePositionCommand(const v3f &position,
 		const v3f &velocity, const v3f &acceleration, const v3f &rotation,
 		bool do_interpolate, bool is_movement_end, f32 update_interval,
-		bool do_interpolate_rotation)
+		bool do_interpolate_rotation, f32 sample_dt)
 {
 	std::ostringstream os(std::ios::binary);
 	// command
@@ -458,6 +458,8 @@ std::string UnitSAO::generateUpdatePositionCommand(const v3f &position,
 	writeF32(os, update_interval);
 	// do_interpolate_rotation
 	writeU8(os, do_interpolate_rotation);
+	// sample_dt: server-side time since the previous position sample
+	writeF32(os, sample_dt);
 	return os.str();
 }
 
