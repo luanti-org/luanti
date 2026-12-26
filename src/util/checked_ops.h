@@ -144,23 +144,8 @@ bool add(T a, T b, T *result)
 		// See this comment on Luanti PR 17656, among others:
 		//     https://github.com/luanti-org/luanti/pull/17656#discussion_r4985161142
 		return check_widening<T, std::plus>(a, b, result);
-	}
-	if constexpr (std::is_signed_v<T>) {
-		if constexpr (std::is_same_v<T, int>) {
-			return __builtin_sadd_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long>) {
-			return __builtin_saddl_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long long>) {
-			return __builtin_saddll_overflow(a, b, result);
-		}
 	} else {
-		if constexpr (std::is_same_v<T, unsigned>) {
-			return __builtin_uadd_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long>) {
-			return __builtin_uaddl_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long long>) {
-			return __builtin_uaddll_overflow(a, b, result);
-		}
+		return __builtin_add_overflow(a, b, result);
 	}
 }
 template<typename T>
@@ -169,23 +154,8 @@ bool sub(T a, T b, T *result)
 	assert_integral<T>();
 	if constexpr (sizeof(T) < 4) {
 		return check_widening<T, std::minus>(a, b, result);
-	}
-	if constexpr (std::is_signed_v<T>) {
-		if constexpr (std::is_same_v<T, int>) {
-			return __builtin_ssub_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long>) {
-			return __builtin_ssubl_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long long>) {
-			return __builtin_ssubll_overflow(a, b, result);
-		}
 	} else {
-		if constexpr (std::is_same_v<T, unsigned>) {
-			return __builtin_usub_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long>) {
-			return __builtin_usubl_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long long>) {
-			return __builtin_usubll_overflow(a, b, result);
-		}
+		return __builtin_sub_overflow(a, b, result);
 	}
 }
 
@@ -195,23 +165,8 @@ bool mul(T a, T b, T *result)
 	assert_integral<T>();
 	if constexpr (sizeof(T) < 4) {
 		return check_widening<T, std::multiplies>(a, b, result);
-	}
-	if constexpr (std::is_signed_v<T>) {
-		if constexpr (std::is_same_v<T, int>) {
-			return __builtin_smul_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long>) {
-			return __builtin_smull_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, long long>) {
-			return __builtin_smulll_overflow(a, b, result);
-		}
 	} else {
-		if constexpr (std::is_same_v<T, unsigned>) {
-			return __builtin_umul_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long>) {
-			return __builtin_umull_overflow(a, b, result);
-		} else if constexpr (std::is_same_v<T, unsigned long long>) {
-			return __builtin_umulll_overflow(a, b, result);
-		}
+		return __builtin_mul_overflow(a, b, result);
 	}
 }
 
