@@ -48,7 +48,9 @@ protected:
 	// from ScriptApiSecurity:
 	bool checkPathInternal(const std::string &abs_path, bool write_required,
 		bool *write_allowed) override {
-		return ScriptApiSecurity::checkPathWithGamedef(getStack(),
+		// WARNING: since this is also used from async threads, it must be
+		// thread-safe. So no `getStack()` allowed!
+		return ScriptApiSecurity::checkPathWithGamedef(getGameDef(),
 			abs_path, write_required, write_allowed);
 	}
 	bool modNamesAreTrusted() override { return true; }
