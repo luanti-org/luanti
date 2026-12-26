@@ -220,7 +220,8 @@ void ScriptApiPlayer::on_playerReceiveFields(ServerActiveObject *player,
 	runCallbacks(3, RUN_CALLBACKS_MODE_OR_SC);
 }
 
-void ScriptApiPlayer::on_authplayer(const std::string &name, const std::string &ip, bool is_success)
+bool ScriptApiPlayer::on_authplayer(const std::string &name, const std::string &ip,
+		bool is_success, std::string *reason)
 {
 	SCRIPTAPI_PRECHECKHEADER
 
@@ -232,7 +233,13 @@ void ScriptApiPlayer::on_authplayer(const std::string &name, const std::string &
 	lua_pushstring(L, name.c_str());
 	lua_pushstring(L, ip.c_str());
 	lua_pushboolean(L, is_success);
-	runCallbacks(3, RUN_CALLBACKS_MODE_FIRST);
+	runCallbacks(3, RUN_CALLBACKS_MODE_OR);
+	if (is_success && lua_isstring(L, -1)) {
+		if (reason)
+			reason->assign(readParam<std::string>(L, -1));
+		return true;
+	}
+	return false;
 }
 
 void ScriptApiPlayer::pushMoveArguments(
