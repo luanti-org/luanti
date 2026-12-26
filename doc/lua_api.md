@@ -6986,6 +6986,8 @@ Call these functions only at load time!
     * `ip`: The IP address of the client
     * `is_success`: Whether the client was successfully authenticated
     * For newly registered accounts, `is_success` will always be true
+    * If it returns a string, the client is disconnected with that string as
+      reason.
 * `core.register_on_auth_fail(function(name, ip))`
     * Deprecated: use `core.register_on_authplayer(name, ip, is_success)` instead.
 * `core.register_on_cheat(function(ObjectRef, cheat))`
