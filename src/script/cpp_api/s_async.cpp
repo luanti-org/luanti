@@ -310,6 +310,7 @@ AsyncWorkerThread::~AsyncWorkerThread()
 bool AsyncWorkerThread::checkPathInternal(const std::string &abs_path,
 	bool write_required, bool *write_allowed)
 {
+	// Note: we require the implementation of this to be thread-safe
 	return jobDispatcher->parent->checkPathInternal(abs_path, write_required, write_allowed);
 }
 

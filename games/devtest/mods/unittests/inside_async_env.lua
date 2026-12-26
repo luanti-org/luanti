@@ -24,6 +24,10 @@ local function do_tests()
 		"unittests:steel_ingot")
 	-- fallback to item defaults
 	assert(core.registered_items["unittests:description_test"].on_place == true)
+	-- file I/O
+	local f = io.open(core.get_worldpath() .. "/WRITE_TEST", "a+")
+	assert(f ~= nil)
+	f:close()
 end
 
 function unittests.async_test()
