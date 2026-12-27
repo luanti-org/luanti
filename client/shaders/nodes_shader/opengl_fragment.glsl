@@ -28,12 +28,13 @@ uniform float crackTextureScale;
 	uniform mat4 m_ShadowViewProj;
 	uniform float f_shadowfar;
 	uniform float f_shadow_strength;
+	uniform float f_shadow_intensity;
 	uniform vec4 CameraPos;
 	uniform float xyPerspectiveBias0;
 	uniform float xyPerspectiveBias1;
 	uniform vec3 shadow_tint;
 
-	VARYING_ float adj_shadow_strength;
+	VARYING_ float shadow_time_factor;
 	VARYING_ float cosLight;
 	VARYING_ float f_normal_length;
 	VARYING_ vec3 shadow_position;
@@ -473,7 +474,7 @@ void main(void)
 	// Fragment normal, can differ from vNormal which is derived from vertex normals.
 	vec3 fNormal = vNormal;
 
-	if (f_shadow_strength > 0.0) {
+	if (f_shadow_intensity > 0.0) {
 		float shadow_int = 0.0;
 		vec3 shadow_color = vec3(0.0, 0.0, 0.0);
 		vec3 posLightSpace = getLightSpacePosition();
@@ -481,7 +482,8 @@ void main(void)
 		float distance_rate = (1.0 - pow(clamp(2.0 * length(posLightSpace.xy - 0.5),0.0,1.0), 10.0));
 		if (max(abs(posLightSpace.x - 0.5), abs(posLightSpace.y - 0.5)) > 0.5)
 			distance_rate = 0.0;
-		float f_adj_shadow_strength = max(adj_shadow_strength - mtsmoothstep(0.9, 1.1, posLightSpace.z),0.0);
+		float shadow_fade = mtsmoothstep(0.9, 1.1, posLightSpace.z);
+		float f_adj_shadow_strength = max(f_shadow_strength * shadow_time_factor - shadow_fade, 0.0);
 
 		if (distance_rate > 1e-7) {
 
@@ -556,7 +558,7 @@ void main(void)
 		// A little trig hack. We go from the dot product of viewVec and normal to the dot product of viewVec and tangent to apply a fresnel effect.
 		fresnel_factor = clamp(pow(1.0 - fresnel_factor * fresnel_factor, 8.0), 0.0, 1.0) * 0.8 + 0.2;
 		col.rgb *= 0.5;
-		vec3 reflection_color = mix(vec3(max(fogColor.r, max(fogColor.g, fogColor.b))), fogColor.rgb, f_shadow_strength);
+		vec3 reflection_color = mix(vec3(max(fogColor.r, max(fogColor.g, fogColor.b))), fogColor.rgb, f_shadow_intensity);
 
 		// Sky reflection
 		col.rgb += reflection_color * pow(fresnel_factor, 2.0) * 0.5 * brightness_factor;
@@ -564,7 +566,9 @@ void main(void)
 
 		// This line exists to prevent ridiculously bright reflection colors.
 		water_reflect_color /= clamp(max(water_reflect_color.r, max(water_reflect_color.g, water_reflect_color.b)) * 0.375, 1.0, 400.0);
-		col.rgb += water_reflect_color * f_adj_shadow_strength * brightness_factor;
+		// Not affected by the user's shadow gamma
+		float f_adj_shadow_intensity = max(f_shadow_intensity * shadow_time_factor - shadow_fade, 0.0);
+		col.rgb += water_reflect_color * f_adj_shadow_intensity * brightness_factor;
 #endif
 
 #if (defined(ENABLE_NODE_SPECULAR) && !MATERIAL_WATER_REFLECTIONS)

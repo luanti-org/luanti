@@ -86,6 +86,9 @@ public:
 	void setShadowIntensity(float shadow_intensity);
 	void setShadowTint(video::SColor shadow_tint) { m_shadow_tint = shadow_tint; }
 
+	/// Intensity set by the game, without the user's gamma
+	float getShadowIntensity() const { return m_shadows_enabled ? m_shadow_intensity : 0.0f; }
+	/// Intensity with the user's gamma applied
 	float getShadowStrength() const { return m_shadows_enabled ? m_shadow_strength : 0.0f; }
 	video::SColor getShadowTint() const { return m_shadow_tint; }
 	float getTimeOfDay() const { return m_time_day; }
@@ -122,6 +125,7 @@ private:
 	std::vector<DirectionalLight> m_light_list;
 	std::vector<NodeToApply> m_shadow_node_array;
 
+	float m_shadow_intensity{0.0f};
 	float m_shadow_strength;
 	video::SColor m_shadow_tint;
 	float m_shadow_strength_gamma;

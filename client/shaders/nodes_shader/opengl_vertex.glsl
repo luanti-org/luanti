@@ -30,13 +30,13 @@ CENTROID_ VARYING_ float nightRatio;
 	uniform float f_textureresolution;
 	uniform mat4 m_ShadowViewProj;
 	uniform float f_shadowfar;
-	uniform float f_shadow_strength;
+	uniform float f_shadow_intensity;
 	uniform float f_timeofday;
 	uniform vec4 CameraPos;
 
 	VARYING_ float cosLight;
 	VARYING_ float normalOffsetScale;
-	VARYING_ float adj_shadow_strength;
+	VARYING_ float shadow_time_factor;
 	VARYING_ float f_normal_length;
 	VARYING_ vec3 shadow_position;
 	VARYING_ float perspective_factor;
@@ -225,7 +225,7 @@ void main(void)
 	varColor = clamp(color, 0.0, 1.0);
 
 #ifdef ENABLE_DYNAMIC_SHADOWS
-	if (f_shadow_strength > 0.0) {
+	if (f_shadow_intensity > 0.0) {
 #if MATERIAL_TYPE == TILE_MATERIAL_WAVING_PLANTS && ENABLE_WAVING_PLANTS
 		// The shadow shaders don't apply waving when creating the shadow-map.
 		// We are using the not waved inVertexPosition to avoid ugly self-shadowing.
@@ -264,13 +264,13 @@ void main(void)
 		perspective_factor = pFactor;
 
 		if (f_timeofday < 0.2) {
-			adj_shadow_strength = f_shadow_strength * 0.5 *
+			shadow_time_factor = 0.5 *
 				(1.0 - mtsmoothstep(0.18, 0.2, f_timeofday));
 		} else if (f_timeofday >= 0.8) {
-			adj_shadow_strength = f_shadow_strength * 0.5 *
+			shadow_time_factor = 0.5 *
 				mtsmoothstep(0.8, 0.83, f_timeofday);
 		} else {
-			adj_shadow_strength = f_shadow_strength *
+			shadow_time_factor =
 				mtsmoothstep(0.20, 0.25, f_timeofday) *
 				(1.0 - mtsmoothstep(0.7, 0.8, f_timeofday));
 		}
