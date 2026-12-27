@@ -196,6 +196,9 @@ ScriptApiBase::ScriptApiBase(ScriptingType type):
 
 ScriptApiBase::~ScriptApiBase()
 {
+#ifdef SCRIPTAPI_LOCK_DEBUG
+	assert(m_lock_recursion_count == 0);
+#endif
 	lua_close(m_luastack);
 }
 
@@ -312,7 +315,8 @@ void ScriptApiBase::loadScript(const std::string &script_path)
 #if CHECK_CLIENT_BUILD()
 void ScriptApiBase::loadModFromMemory(const std::string &mod_name, std::string init_path)
 {
-	ModNameStorer mod_name_storer(getStack(), mod_name);
+	lua_State *L = getStack();
+	ModNameStorer mod_name_storer(L, mod_name);
 
 	sanity_check(m_type == ScriptingType::Client
 			|| m_type == ScriptingType::SSCSM);
@@ -326,8 +330,6 @@ void ScriptApiBase::loadModFromMemory(const std::string &mod_name, std::string i
 		throw ModError("Mod \"" + mod_name + "\" lacks init.lua");
 
 	verbosestream << "Loading and running script " << chunk_name << std::endl;
-
-	lua_State *L = getStack();
 
 	int error_handler = PUSH_ERROR_HANDLER(L);
 
