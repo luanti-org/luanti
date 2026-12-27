@@ -13,13 +13,13 @@ extern "C" {
 
 #include "s_async.h"
 #include "log.h"
-#include "settings.h"
 #include "porting.h"
 #include "filesys.h"
 #include "util/thread.h"
 #include "common/c_internal.h"
 #include "common/c_packer.h"
 #include "lua_api/l_base.h"
+#include "cpp_api/s_internal.h"
 
 // if a job is waiting for this duration, an additional thread will be spawned
 static constexpr int AUTOSCALE_DELAY_MS = 1000;
@@ -280,7 +280,7 @@ AsyncWorkerThread::AsyncWorkerThread(AsyncEngine* jobDispatcher,
 	Thread(name),
 	jobDispatcher(jobDispatcher)
 {
-	lua_State *L = getStack();
+	SCRIPTAPI_PRECHECKHEADER
 
 	// Inherit gamedef from parent
 	if (jobDispatcher->parent->getGameDef())
@@ -319,7 +319,7 @@ void* AsyncWorkerThread::run()
 	if (isErrored)
 		return nullptr;
 
-	lua_State *L = getStack();
+	SCRIPTAPI_PRECHECKHEADER
 
 	int error_handler = PUSH_ERROR_HANDLER(L);
 

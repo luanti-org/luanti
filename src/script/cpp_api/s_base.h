@@ -141,14 +141,22 @@ protected:
 	friend class TestMoveAction; // needs getStack()
 
 	/*
-		Subtle edge case with coroutines: If for whatever reason you have a
-		method in a subclass that's called from an existing lua_CFunction
-		(any of the l_*.cpp files) then make it static and take the lua_State*
-		as an argument. This is REQUIRED because getStack() will not return the
-		correct state if called inside coroutines.
+		NOTE: when inside an existing lua_CFunction (so in any of the
+		l_*.cpp files), you have to work with the lua_State passed to the function,
+		and not call `getStack()` to retrieve it.
+		This is also extends to any helper functions that work with Lua.
+		This is REQUIRED because coroutines each get their own lua_State.
 	*/
-	lua_State* getStack()
-		{ return m_luastack; }
+
+	/// @note you usually don't want to call this yourself, see `SCRIPTAPI_PRECHECKHEADER`
+	lua_State *getStack()
+	{
+#ifdef SCRIPTAPI_LOCK_DEBUG
+		if (m_lock_recursion_count > 0)
+			sanity_check(m_owning_thread == std::this_thread::get_id());
+#endif
+		return m_luastack;
+	}
 
 	// Checks that stack size is sane
 	void realityCheck();
