@@ -187,7 +187,7 @@ static constexpr auto higher_val()
 		// Can't lift this branch into the scope above because
 		// then the compiler will always compile it
 #endif
-		return checked::NextSize<T> ();
+		return checked::detail::NextSize<T> ();
 #ifdef __SIZEOF_INT128__
 	}
 #endif
@@ -203,15 +203,15 @@ template<typename T, typename Higher>
 void test_all_ops_vs_widened(T a, T b)
 {
 	T expected_result = 0;
-	bool expected_overflow = checked::check_widening<T, std::plus, Higher>(a, b, &expected_result);
+	bool expected_overflow = checked::detail::check_widening<T, std::plus, Higher>(a, b, &expected_result);
 	testExpectedAdd<T>(a, b, expected_overflow, expected_result);
 
 	expected_result = 0;
-	expected_overflow = checked::check_widening<T, std::minus, Higher>(a, b, &expected_result);
+	expected_overflow = checked::detail::check_widening<T, std::minus, Higher>(a, b, &expected_result);
 	testExpectedSub<T>(a, b, expected_overflow, expected_result);
 
 	expected_result = 0;
-	expected_overflow = checked::check_widening<T, std::multiplies, Higher>(a, b, &expected_result);
+	expected_overflow = checked::detail::check_widening<T, std::multiplies, Higher>(a, b, &expected_result);
 	testExpectedMul<T>(a, b, expected_overflow, expected_result);
 }
 
