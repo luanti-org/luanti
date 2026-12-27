@@ -8,6 +8,7 @@
 #include "inventory.h" // ItemStack
 #include "util/basic_macros.h"
 #include "util/numeric.h"
+#include "itemdef.h"
 #include <plane3d.h>
 #include <array>
 #include <vector>
@@ -187,7 +188,6 @@ private:
 	std::array<core::plane3d<f32>, 4> getFrustumCullPlanes() const;
 
 	void updateWieldedTool();
-	f32 getHandAnimationFreq() const;
 
 	// Nodes
 	scene::ISceneNode *m_playernode = nullptr;
@@ -249,8 +249,11 @@ private:
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
 
-	f32 m_digging_anim_freq = 3.5f;
-	f32 m_placing_anim_freq = 4.0f;
+	f32 m_digging_anim_freq = ItemDefinition::DEFAULT_DIG_ANIM_FREQ;
+
+	// Placeholder value, this will be overwritten when Camera is
+	// initialized based on "repeat_place_time" setting.
+	f32 m_placing_anim_freq = ItemDefinition::DEFAULT_DIG_ANIM_FREQ;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;

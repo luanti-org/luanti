@@ -110,11 +110,7 @@ void read_item_definition(lua_State *L, int index,
 	lua_pop(L, 1);
 
 	getfloatfield(L, index, "wield_dig_anim_freq", def.wield_dig_anim_freq);
-
-	if (def.wield_dig_anim_freq > 0.0f)
-		def.wield_dig_anim_freq = std::clamp(def.wield_dig_anim_freq, 1.0f, 6.0f);
-	else
-		def.wield_dig_anim_freq = -1.0f;
+	def.wield_dig_anim_freq = std::clamp(def.wield_dig_anim_freq, 0.5f, 30.0f);
 
 	int stack_max = getintfield_default(L, index, "stack_max", def.stack_max);
 	def.stack_max = rangelim(stack_max, 1, U16_MAX);

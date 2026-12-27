@@ -176,7 +176,7 @@ void ItemDefinition::reset()
 	palette_image.clear();
 	color = video::SColor(0xFFFFFFFF);
 	wield_scale = v3f(1.0f);
-	wield_dig_anim_freq = -1.0f;
+	wield_dig_anim_freq = ItemDefinition::DEFAULT_DIG_ANIM_FREQ;
 	stack_max = 99;
 	usable = false;
 	liquids_pointable = false;

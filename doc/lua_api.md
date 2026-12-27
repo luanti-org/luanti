@@ -10943,7 +10943,8 @@ Used by `core.register_node`, `core.register_craftitem`, and
     -- Scale for the item when held in hand
 
     wield_dig_anim_freq = 3.5f,
-    -- Change the speed of the digging animation when held in hand, between 1.0 and 6.0
+    -- Change the frequency (in Hertz) of the digging animation when held,
+    -- Allows values between 0.5 and 30.0.
 
     palette = "",
     -- An image file containing the palette of a node.
