@@ -26,7 +26,10 @@ bool sub(T a, T b, T *result);
 template<typename T>
 bool mul(T a, T b, T *result);
 
-// Potentially clearer: std::optional interface
+
+namespace detail {
+
+// For the clearer std::optional interface
 template<typename T, bool op(T, T, T *result)>
 std::optional<T> wrap_in_optional(T a, T b)
 {
@@ -38,23 +41,26 @@ std::optional<T> wrap_in_optional(T a, T b)
 	}
 }
 
+} // namespace detail
+
+
 // std::optional interface
 //
 // Returns a std::optional() with a value when the operation does not overflow
 template<typename T>
 std::optional<T> add(T a, T b)
 {
-	return wrap_in_optional<T, add<T>>(a, b);
+	return detail::wrap_in_optional<T, add<T>>(a, b);
 }
 template<typename T>
 std::optional<T> sub(T a, T b)
 {
-	return wrap_in_optional<T, sub<T>>(a, b);
+	return detail::wrap_in_optional<T, sub<T>>(a, b);
 }
 template<typename T>
 std::optional<T> mul(T a, T b)
 {
-	return wrap_in_optional<T, mul<T>>(a, b);
+	return detail::wrap_in_optional<T, mul<T>>(a, b);
 }
 
 // an implementation detail!
@@ -232,7 +238,7 @@ bool mul(T a, T b, T *result)
 namespace detail {
 
 template<typename T>
-constexpr const T full_mask()
+constexpr T full_mask()
 {
 	return ~T(0);
 }
@@ -321,8 +327,8 @@ constexpr bool mul_overflows(T x, T y)
 
 		// subtract 1 from the sign bit if the result would be positive
 		U c = detail::sign_bit<U>() - ((x > 0) == (y > 0));
-		U ux = abs(x);
-		U uy = abs(y);
+		U ux = detail::abs(x);
+		U uy = detail::abs(y);
 		return uy != 0 && (ux > (c / uy));
 	}
 }
