@@ -692,7 +692,6 @@ bool Map::isOccluded(const v3s16 pos_camera, const v3s16 pos_target,
 
 	const v3f pos_origin_f = intToFloat(pos_camera, BS);
 	u32 count = 0;
-	bool is_valid_position;
 	/*
 	 * When the map is "dense" (when all visible blocks are loaded) we check
 	 * a few blocks close to the camera and then we can jump to a few
@@ -716,11 +715,12 @@ bool Map::isOccluded(const v3s16 pos_camera, const v3s16 pos_target,
 	// Phase 1: Preliminary search (standard sparse mode or until dense check distance)
 	for (; offset < (dense ? DENSE_CHECK_DISTANCE : distance); offset += step) {
 		const v3f pos_node_f = pos_origin_f + direction * offset;
-		MapNode node = getNode(floatToInt(pos_node_f, BS), &is_valid_position);
+		MapNode node = getNode(floatToInt(pos_node_f, BS));
 
-		// treat unloaded blocks as transparent
+		// treat unloaded blocks and ignore nodes as transparent
 		// Cannot see through light-blocking nodes --> occluded
-		if (is_valid_position && !m_nodedef->getLightingFlags(node).light_propagates) {
+		if (node.getContent() != CONTENT_IGNORE &&
+				!m_nodedef->getLightingFlags(node).light_propagates) {
 			if (++count >= needed_count)
 				return true;
 		}
@@ -732,6 +732,7 @@ bool Map::isOccluded(const v3s16 pos_camera, const v3s16 pos_target,
 		// Jump ahead and reset precision for the final checks
 		offset = std::max(offset, distance - DENSE_CHECK_DISTANCE);
 		step = BS * 1.2f;
+		bool is_valid_position;
 
 		for (; offset < distance; offset += step) {
 			const v3f pos_node_f = pos_origin_f + direction * offset;
