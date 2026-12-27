@@ -206,7 +206,7 @@ bool sub(T a, T b, T *result)
 {
 	detail::assert_integral<T>();
 	if constexpr (sizeof(T) <= 4) {
-		return check_widening<T, std::minus>(a, b, result);
+		return detail::check_widening<T, std::minus>(a, b, result);
 	} else {
 		// T is 64-bit, so use the complicated version
 		// because we don't have a 128-bit type.
