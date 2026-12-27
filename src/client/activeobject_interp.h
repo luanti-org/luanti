@@ -32,16 +32,16 @@ public:
 
 	ActiveObjectInterpolator() = default;
 
-	void setDelay(f32 delay) { m_delay = delay; }
-	f32 getDelay() const { return m_delay; }
+	void setDelay(float delay) { m_delay = delay; }
+	float getDelay() const { return m_delay; }
 
 	/// Advance the local client timeline.
-	void advance(f32 dtime) { m_time += dtime; }
+	void step(float dtime) { m_time += dtime; }
 	double getTime() const { return m_time; }
 
 	const std::deque<InterpSample> &getSamples() const { return m_samples; }
 
-	/// Reset the buffer to a single snapshot at the current time.
+	/// Reset the buffer and local timeline to a single snapshot at time zero.
 	void seed(const v3f &pos, const v3f &rot, const v3f &vel);
 
 	/// Append a sample with an explicit timestamp.
@@ -51,7 +51,7 @@ public:
 	/// Append a sample received from the network.
 	/// If sample_dt is present, its timestamp continues from the previous
 	/// sample; otherwise the current local time is used.
-	void addNetworkSample(const std::optional<f32> &sample_dt,
+	void addNetworkSample(const std::optional<float> &sample_dt,
 			const v3f &pos, const v3f &rot, const v3f &vel,
 			bool is_movement_end);
 
@@ -62,15 +62,15 @@ public:
 	InterpSample interpolateAt(double time) const;
 
 	/// Limit how far sample.pos may move from lastpos this frame.
-	void limitCatchup(InterpSample &sample, const v3f &lastpos, f32 dtime) const;
+	void limitCatchup(InterpSample &sample, const v3f &lastpos, float dtime) const;
 
 	/// Set all buffered rotations to the given rotation (snap immediately).
 	void snapRotation(const v3f &rot);
 
 private:
 	std::deque<InterpSample> m_samples;
-	/// Local client simulation time, advanced in advance()
+	/// Local client simulation time, advanced in step()
 	double m_time = 0.0;
 	/// Render remote objects this far behind the newest received sample
-	f32 m_delay = 0.3f;
+	float m_delay = 0.3f;
 };

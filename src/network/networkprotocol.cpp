@@ -87,7 +87,7 @@
 	PROTOCOL VERSION 55
 		Added "move_camera" flag to TOCLIENT_ACTIVE_OBJECT_MESSAGES
 		"[combine:WxH:x1,y1,w1=" 3rd parameter extension
-		Added optional "sample_dt" f32 to AO_CMD_UPDATE_POSITION
+		Added "sample_dt" f32 to AO_CMD_UPDATE_POSITION
 		[scheduled bump for 5.19.0]
 */
 

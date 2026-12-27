@@ -166,8 +166,7 @@ GenericCAO::GenericCAO(Client *client, ClientEnvironment *env):
 		ClientActiveObject::registerType(getType(), create);
 	} else {
 		m_client = client;
-		m_interp.setDelay(
-				g_settings->getFloat("ao_interp_delay", 0.05f, 0.5f));
+		m_interp.setDelay(g_settings->getFloat("ao_interp_delay", 0.05f, 0.5f));
 	}
 }
 
@@ -929,9 +928,9 @@ void GenericCAO::updateCameraOffset()
 	updateNodePos();
 }
 
-void GenericCAO::step(float dtime, ClientEnvironment *)
+void GenericCAO::step(float dtime, ClientEnvironment *env)
 {
-	m_interp.advance(dtime);
+	m_interp.step(dtime);
 
 	// Handle model animations and update positions instantly to prevent lags
 	if (m_is_local_player) {
@@ -1053,7 +1052,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *)
 			// LocalPlayer already simulates movement and collisions.
 			updateNodePos();
 		} else {
-			// Remote objects are rendered from buffered server snapshots at a
+			// Active objects are rendered from buffered server snapshots at a
 			// fixed delay, independent of the server's update cadence.
 			InterpSample sample;
 			if (m_interp.getSamples().empty()) {

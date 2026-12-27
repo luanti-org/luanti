@@ -32,11 +32,11 @@ static inline v3f euler_from_quat(core::quaternion q)
 /// Catch-up speed scales with the object's own speed
 static constexpr f32 INTERP_CATCHUP_SPEED_MULT = 4.0f;
 
-void ActiveObjectInterpolator::seed(const v3f &pos, const v3f &rot,
-		const v3f &vel)
+void ActiveObjectInterpolator::seed(const v3f &pos, const v3f &rot, const v3f &vel)
 {
 	m_samples.clear();
-	addSample(m_time, pos, rot, vel, true);
+	m_time = 0.0;
+	addSample(0.0, pos, rot, vel, true);
 }
 
 void ActiveObjectInterpolator::addSample(double time, const v3f &pos,
@@ -62,7 +62,7 @@ void ActiveObjectInterpolator::addSample(double time, const v3f &pos,
 }
 
 void ActiveObjectInterpolator::addNetworkSample(
-		const std::optional<f32> &sample_dt, const v3f &pos, const v3f &rot,
+		const std::optional<float> &sample_dt, const v3f &pos, const v3f &rot,
 		const v3f &vel, bool is_movement_end)
 {
 	double sample_time = m_time;

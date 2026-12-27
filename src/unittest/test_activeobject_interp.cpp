@@ -9,7 +9,7 @@
 
 namespace {
 
-bool near(f32 a, f32 b, f32 eps = 1e-4f)
+bool near(double a, double b, double eps = 1e-4)
 {
 	return std::fabs(a - b) <= eps;
 }
@@ -24,13 +24,12 @@ bool near(const v3f &a, const v3f &b, f32 eps = 1e-4f)
 TEST_CASE("ActiveObjectInterpolator basic interpolation") {
 	ActiveObjectInterpolator interp;
 	interp.setDelay(0.3f);
-	interp.advance(1.0f);
 	interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(2, 0, 0));
-	interp.addSample(2.0, v3f(10, 0, 0), v3f(0, 180, 0), v3f(4, 0, 0), false);
+	interp.addSample(1.0, v3f(10, 0, 0), v3f(0, 180, 0), v3f(4, 0, 0), false);
 
 	CHECK(interp.getSamples().size() == 2);
 
-	InterpSample mid = interp.interpolateAt(1.5);
+	InterpSample mid = interp.interpolateAt(0.5);
 	CHECK(near(mid.pos, v3f(5, 0, 0)));
 	CHECK(near(mid.vel, v3f(3, 0, 0)));
 	// Slerp midpoint between 0 and 180 degrees is 90 or 270 degrees.
@@ -38,11 +37,11 @@ TEST_CASE("ActiveObjectInterpolator basic interpolation") {
 	CHECK((near(yaw, 90.0f) || near(yaw, 270.0f)));
 
 	// Rendering uses the configured delay.
-	interp.advance(0.8f); // time = 1.8, render_time = 1.5
+	interp.step(0.8f); // time = 0.8, render_time = 0.5
 	CHECK(near(interp.sample().pos, v3f(5, 0, 0)));
 
 	// Before the first sample returns the first sample.
-	CHECK(near(interp.interpolateAt(0.5).pos, v3f(0, 0, 0)));
+	CHECK(near(interp.interpolateAt(-0.5).pos, v3f(0, 0, 0)));
 }
 
 TEST_CASE("ActiveObjectInterpolator extrapolation and underrun") {
@@ -70,29 +69,29 @@ TEST_CASE("ActiveObjectInterpolator extrapolation and underrun") {
 TEST_CASE("ActiveObjectInterpolator sample timestamps") {
 	ActiveObjectInterpolator interp;
 	interp.setDelay(0.3f);
-	interp.advance(5.0f);
+	interp.step(5.0f);
 	interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
 
 	// sample_dt == 0 replaces the last sample and keeps the timestamp.
 	interp.addNetworkSample(0.0f, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
 	REQUIRE(interp.getSamples().size() == 1);
-	CHECK(near(interp.getSamples().back().time, 5.0, 1e-9));
+	CHECK(near(interp.getSamples().back().time, 0.0f, 1e-9));
 	CHECK(near(interp.getSamples().back().pos, v3f(1, 0, 0)));
 
 	// Positive sample_dt continues from the previous sample timestamp.
 	interp.addNetworkSample(0.25f, v3f(2, 0, 0), v3f(0, 0, 0), v3f(4, 0, 0), false);
 	REQUIRE(interp.getSamples().size() == 2);
-	CHECK(near(interp.getSamples().back().time, 5.25, 1e-9));
+	CHECK(near(interp.getSamples().back().time, 0.25f, 1e-9));
 
 	// Missing sample_dt falls back to client time (old-server behavior).
 	ActiveObjectInterpolator old_interp;
 	old_interp.setDelay(0.3f);
-	old_interp.advance(2.0f);
+	old_interp.step(2.0f);
 	old_interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
-	old_interp.advance(0.1f);
+	old_interp.step(0.1f);
 	old_interp.addNetworkSample(std::nullopt, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
 	REQUIRE(old_interp.getSamples().size() == 2);
-	CHECK(near(old_interp.getSamples().back().time, 2.1, 1e-9));
+	CHECK(near(old_interp.getSamples().back().time, 0.1f, 1e-9));
 }
 
 TEST_CASE("ActiveObjectInterpolator pruning and cap") {
@@ -102,7 +101,7 @@ TEST_CASE("ActiveObjectInterpolator pruning and cap") {
 
 	interp.addSample(0.5, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
 	interp.addSample(1.0, v3f(2, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
-	interp.advance(1.2f); // render_time = 0.9
+	interp.step(1.2f); // render_time = 0.9
 	interp.addSample(1.5, v3f(3, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
 
 	// Samples before render_time are dropped, keeping one left endpoint.
