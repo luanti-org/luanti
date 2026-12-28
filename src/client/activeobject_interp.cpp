@@ -30,7 +30,7 @@ static inline v3f euler_from_quat(core::quaternion q)
 }
 
 /// Catch-up speed scales with the object's own speed
-static constexpr f32 INTERP_CATCHUP_SPEED_MULT = 4.0f;
+static constexpr f32 CATCHUP_SPEED_MULTIPLIER = 4.0f;
 
 void ActiveObjectInterpolator::seed(const v3f &pos, const v3f &rot, const v3f &vel)
 {
@@ -77,51 +77,54 @@ void ActiveObjectInterpolator::addNetworkSample(
 
 InterpSample ActiveObjectInterpolator::interpolateAt(double time) const
 {
-	const InterpSample &front = m_samples.front();
-	if (time <= front.time)
-		return front;
+	const InterpSample &first = m_samples.front();
+	if (time <= first.time)
+		return first;
 
-	const InterpSample &back = m_samples.back();
-	if (time >= back.time) {
+	const InterpSample &last = m_samples.back();
+	if (time >= last.time) {
 		// Extrapolate briefly on underrun, then hold until new samples arrive.
-		InterpSample sample = back;
+		InterpSample sample = last;
 		if (!sample.is_movement_end) {
 			const f32 max_extrapolation = m_delay * 0.5f;
-			f32 ext = std::min(static_cast<f32>(time - sample.time),
-					max_extrapolation);
-			sample.pos += sample.vel * ext;
+			const f32 extrapolation_time = std::min(
+					static_cast<f32>(time - sample.time), max_extrapolation);
+			sample.pos += sample.vel * extrapolation_time;
 		}
 		return sample;
 	}
 
-	auto it1 = std::find_if(m_samples.begin() + 1, m_samples.end(),
-			[time](const InterpSample &s) { return s.time >= time; });
-	auto it0 = it1 - 1;
-	const double span = it1->time - it0->time;
+	// Samples are sorted by time. Find the first sample at or after `time` and
+	// the sample immediately preceding it. Both exist here because `time` is
+	// strictly between the first and last sample times.
+	auto newer_it = std::find_if(m_samples.begin() + 1, m_samples.end(),
+			[time](const InterpSample &sample) { return sample.time >= time; });
+	auto older_it = newer_it - 1;
+
+	const double span = newer_it->time - older_it->time;
 	f32 alpha = span > 1e-9 ?
-			static_cast<f32>((time - it0->time) / span) : 1.0f;
+			static_cast<f32>((time - older_it->time) / span) : 1.0f;
 	alpha = rangelim(alpha, 0.0f, 1.0f);
 
 	InterpSample sample;
-	sample.pos = it0->pos + (it1->pos - it0->pos) * alpha;
-	sample.vel = it0->vel + (it1->vel - it0->vel) * alpha;
+	sample.pos = older_it->pos + (newer_it->pos - older_it->pos) * alpha;
+	sample.vel = older_it->vel + (newer_it->vel - older_it->vel) * alpha;
 
-	core::quaternion q0 = quat_from_euler(it0->rot);
-	core::quaternion q1 = quat_from_euler(it1->rot);
 	core::quaternion q;
-	q.slerp(q0, q1, alpha);
+	q.slerp(quat_from_euler(older_it->rot), quat_from_euler(newer_it->rot), alpha);
 	sample.rot = wrapDegrees_0_360_v3f(euler_from_quat(q));
 	return sample;
 }
 
 void ActiveObjectInterpolator::limitCatchup(InterpSample &sample,
-		const v3f &lastpos, f32 dtime) const
+		const v3f &previous_pos, f32 dtime) const
 {
-	v3f delta = sample.pos - lastpos;
-	f32 dist = delta.getLength();
-	f32 max_step = sample.vel.getLength() * INTERP_CATCHUP_SPEED_MULT * dtime;
-	if (dist > max_step && max_step > 1e-6f)
-		sample.pos = lastpos + delta * (max_step / dist);
+	const v3f delta = sample.pos - previous_pos;
+	const f32 distance = delta.getLength();
+	const f32 max_distance =
+			sample.vel.getLength() * CATCHUP_SPEED_MULTIPLIER * dtime;
+	if (distance > max_distance && max_distance > 1e-6f)
+		sample.pos = previous_pos + delta * (max_distance / distance);
 }
 
 void ActiveObjectInterpolator::snapRotation(const v3f &rot)

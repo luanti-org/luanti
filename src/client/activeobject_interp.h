@@ -56,13 +56,13 @@ public:
 			bool is_movement_end);
 
 	/// Get the interpolated sample at the configured delay.
-	InterpSample sample() const { return interpolateAt(m_time - m_delay); }
+	InterpSample getSample() const { return interpolateAt(m_time - m_delay); }
 
 	/// Interpolate (or briefly extrapolate) the object state at the given time.
 	InterpSample interpolateAt(double time) const;
 
-	/// Limit how far sample.pos may move from lastpos this frame.
-	void limitCatchup(InterpSample &sample, const v3f &lastpos, float dtime) const;
+	/// Limit how far sample.pos may move from previous_pos this frame.
+	void limitCatchup(InterpSample &sample, const v3f &previous_pos, float dtime) const;
 
 	/// Set all buffered rotations to the given rotation (snap immediately).
 	void snapRotation(const v3f &rot);

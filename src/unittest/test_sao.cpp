@@ -389,27 +389,27 @@ void TestSAO::testPositionCadence(ServerEnvironment *env)
 {
 	// Slow moving object: below all normal change thresholds, so only the
 	// force-send cap produces updates.
-	const v3f testpos(0, 4 * BS, 0);
-	auto obj = add_entity(env, testpos, "test:non_static");
+	const v3f test_pos(0, 4 * BS, 0);
+	auto obj = add_entity(env, test_pos, "test:non_static");
 	UASSERT(obj);
 	obj->accessObjectProperties()->physical = false;
 	obj->setVelocity(v3f(0.5f, 0, 0)); // 0.05 nodes/s
 	drainPositionMessages(obj);
 
-	const f32 step = 0.09f;
+	const f32 server_step = 0.09f;
 	f32 last_sample_dt = -1.0f;
-	size_t sent = 0;
+	size_t sent_count = 0;
 	for (int i = 0; i < 9; i++) {
-		obj->step(step, true);
-		sent += drainPositionMessages(obj, &last_sample_dt);
+		obj->step(server_step, true);
+		sent_count += drainPositionMessages(obj, &last_sample_dt);
 	}
 	// Should be forced at roughly 3-4 send intervals.
-	UASSERT(sent >= 2);
-	UASSERT(sent <= 3);
+	UASSERT(sent_count >= 2);
+	UASSERT(sent_count <= 3);
 	UASSERT(last_sample_dt > 0.25f && last_sample_dt < 0.4f);
 
 	// Stationary object with no velocity must not be force-sent.
-	auto stationary = add_entity(env, testpos + v3f(2 * BS, 0, 0),
+	auto stationary = add_entity(env, test_pos + v3f(2 * BS, 0, 0),
 			"test:non_static");
 	UASSERT(stationary);
 	stationary->accessObjectProperties()->physical = false;
@@ -417,11 +417,11 @@ void TestSAO::testPositionCadence(ServerEnvironment *env)
 	// Initial position and the old move-precision carry-over send first;
 	// after that a stationary object must be silent.
 	for (int i = 0; i < 2; i++) {
-		stationary->step(step, true);
+		stationary->step(server_step, true);
 		drainPositionMessages(stationary);
 	}
 	for (int i = 0; i < 9; i++) {
-		stationary->step(step, true);
+		stationary->step(server_step, true);
 		UASSERTEQ(size_t, drainPositionMessages(stationary), 0);
 	}
 

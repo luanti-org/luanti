@@ -84,7 +84,7 @@ private:
 	u16 m_hp = 1;
 
 	// Snapshot interpolation for remote objects
-	ActiveObjectInterpolator m_interp;
+	ActiveObjectInterpolator m_interpolator;
 
 	// Spritesheet stuff
 	// TODO move into own struct

@@ -38,7 +38,7 @@ TEST_CASE("ActiveObjectInterpolator basic interpolation") {
 
 	// Rendering uses the configured delay.
 	interp.step(0.8f); // time = 0.8, render_time = 0.5
-	CHECK(near(interp.sample().pos, v3f(5, 0, 0)));
+	CHECK(near(interp.getSample().pos, v3f(5, 0, 0)));
 
 	// Before the first sample returns the first sample.
 	CHECK(near(interp.interpolateAt(-0.5).pos, v3f(0, 0, 0)));
@@ -59,11 +59,11 @@ TEST_CASE("ActiveObjectInterpolator extrapolation and underrun") {
 	CHECK(near(interp.interpolateAt(10.0).pos, v3f(1.5f, 0, 0)));
 
 	// movement_end suppresses extrapolation.
-	ActiveObjectInterpolator end_interp;
-	end_interp.setDelay(0.3f);
-	end_interp.addSample(0.0, v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
-	end_interp.addSample(1.0, v3f(3, 0, 0), v3f(0, 0, 0), v3f(10, 0, 0), true);
-	CHECK(near(end_interp.interpolateAt(1.2).pos, v3f(3, 0, 0)));
+	ActiveObjectInterpolator movement_end_interp;
+	movement_end_interp.setDelay(0.3f);
+	movement_end_interp.addSample(0.0, v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	movement_end_interp.addSample(1.0, v3f(3, 0, 0), v3f(0, 0, 0), v3f(10, 0, 0), true);
+	CHECK(near(movement_end_interp.interpolateAt(1.2).pos, v3f(3, 0, 0)));
 }
 
 TEST_CASE("ActiveObjectInterpolator sample timestamps") {
@@ -84,14 +84,14 @@ TEST_CASE("ActiveObjectInterpolator sample timestamps") {
 	CHECK(near(interp.getSamples().back().time, 0.25f, 1e-9));
 
 	// Missing sample_dt falls back to client time (old-server behavior).
-	ActiveObjectInterpolator old_interp;
-	old_interp.setDelay(0.3f);
-	old_interp.step(2.0f);
-	old_interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
-	old_interp.step(0.1f);
-	old_interp.addNetworkSample(std::nullopt, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
-	REQUIRE(old_interp.getSamples().size() == 2);
-	CHECK(near(old_interp.getSamples().back().time, 0.1f, 1e-9));
+	ActiveObjectInterpolator old_server_interp;
+	old_server_interp.setDelay(0.3f);
+	old_server_interp.step(2.0f);
+	old_server_interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
+	old_server_interp.step(0.1f);
+	old_server_interp.addNetworkSample(std::nullopt, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	REQUIRE(old_server_interp.getSamples().size() == 2);
+	CHECK(near(old_server_interp.getSamples().back().time, 0.1f, 1e-9));
 }
 
 TEST_CASE("ActiveObjectInterpolator pruning and cap") {
@@ -111,11 +111,11 @@ TEST_CASE("ActiveObjectInterpolator pruning and cap") {
 	CHECK(near(interp.getSamples().back().time, 1.5, 1e-9));
 
 	// The hard cap limits memory use.
-	ActiveObjectInterpolator capped;
-	capped.setDelay(0.3f);
+	ActiveObjectInterpolator capped_interp;
+	capped_interp.setDelay(0.3f);
 	for (int i = 0; i <= 100; i++)
-		capped.addSample(i * 0.1, v3f(i, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
-	CHECK(capped.getSamples().size() == ActiveObjectInterpolator::MAX_SAMPLES);
+		capped_interp.addSample(i * 0.1, v3f(i, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	CHECK(capped_interp.getSamples().size() == ActiveObjectInterpolator::MAX_SAMPLES);
 }
 
 TEST_CASE("ActiveObjectInterpolator catch-up clamp") {

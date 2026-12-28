@@ -166,7 +166,7 @@ GenericCAO::GenericCAO(Client *client, ClientEnvironment *env):
 		ClientActiveObject::registerType(getType(), create);
 	} else {
 		m_client = client;
-		m_interp.setDelay(g_settings->getFloat("ao_interp_delay", 0.05f, 0.5f));
+		m_interpolator.setDelay(g_settings->getFloat("ao_interp_delay", 0.05f, 0.5f));
 	}
 }
 
@@ -229,7 +229,7 @@ void GenericCAO::processInitData(const std::string &data)
 	m_rotation = wrapDegrees_0_360_v3f(m_rotation);
 	// Seed before processing init messages so embedded position updates can
 	// use and replace the initial sample.
-	m_interp.seed(m_position, m_rotation, m_velocity);
+	m_interpolator.seed(m_position, m_rotation, m_velocity);
 
 	const u8 num_messages = readU8(is);
 	for (u8 i = 0; i < num_messages; i++) {
@@ -404,7 +404,7 @@ void GenericCAO::setAttachment(const AttachmentData &attachment)
 	if (attachment.parent_id != old_parent) {
 		// Re-seed interpolation so attaching/detaching doesn't interpolate
 		// from stale samples.
-		m_interp.seed(getPosition(), m_rotation, v3f(0.0f));
+		m_interpolator.seed(getPosition(), m_rotation, v3f(0.0f));
 	}
 
 	// Forcibly show attachments if required by set_attach
@@ -930,7 +930,7 @@ void GenericCAO::updateCameraOffset()
 
 void GenericCAO::step(float dtime, ClientEnvironment *env)
 {
-	m_interp.step(dtime);
+	m_interpolator.step(dtime);
 
 	// Handle model animations and update positions instantly to prevent lags
 	if (m_is_local_player) {
@@ -1046,7 +1046,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 		m_position = getPosition();
 		m_velocity = v3f(0,0,0);
 	} else {
-		v3f lastpos = m_position;
+		v3f previous_pos = m_position;
 
 		if (m_is_local_player) {
 			// LocalPlayer already simulates movement and collisions.
@@ -1055,22 +1055,22 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 			// Active objects are rendered from buffered server snapshots at a
 			// fixed delay, independent of the server's update cadence.
 			InterpSample sample;
-			if (m_interp.getSamples().empty()) {
+			if (m_interpolator.getSamples().empty()) {
 				sample.pos = m_position;
 				sample.rot = m_rotation;
 				sample.vel = m_velocity;
 			} else {
-				sample = m_interp.sample();
+				sample = m_interpolator.getSample();
 			}
-			m_interp.limitCatchup(sample, lastpos, dtime);
+			m_interpolator.limitCatchup(sample, previous_pos, dtime);
 			m_position = sample.pos;
 			m_velocity = sample.vel;
 			m_rotation = sample.rot;
 			updateNodePos();
 		}
 
-		float moved = lastpos.getDistanceFrom(m_position);
-		m_step_distance_counter += moved;
+		float moved_distance = previous_pos.getDistanceFrom(m_position);
+		m_step_distance_counter += moved_distance;
 		if (m_step_distance_counter > 1.5f * BS) {
 			m_step_distance_counter = 0.0f;
 			if (!m_is_local_player && m_prop.makes_footstep_sound) {
@@ -1613,7 +1613,7 @@ void GenericCAO::processMessage(const std::string &data)
 		v3f rot = wrapDegrees_0_360_v3f(readV3F32(is));
 
 		bool do_interpolate = readU8(is);
-		bool is_end_position = readU8(is);
+		bool is_movement_end = readU8(is);
 		(void)readF32(is); // update_interval (legacy)
 		bool do_interpolate_rotation = canRead(is) ? readU8(is) : true;
 		// Server-side time since the previous position sample. Missing when
@@ -1643,16 +1643,17 @@ void GenericCAO::processMessage(const std::string &data)
 		if (!do_interpolate) {
 			// Teleport: clear the buffer and snap immediately.
 			applyServerState();
-			m_interp.seed(pos, rot, vel);
+			m_interpolator.seed(pos, rot, vel);
 			updateNodePos();
 			return;
 		}
 
-		m_interp.addNetworkSample(sample_dt, pos, rot, vel, is_end_position);
+		m_interpolator.addNetworkSample(
+				sample_dt, pos, rot, vel, is_movement_end);
 
 		if (!do_interpolate_rotation) {
 			// Flatten buffered rotations so the rotation snaps now.
-			m_interp.snapRotation(rot);
+			m_interpolator.snapRotation(rot);
 			m_rotation = rot;
 			updateNodePos();
 		}
