@@ -784,6 +784,7 @@ Since 5.19.0, the note on `TEXMOD_UPSCALE` applies if a base image is present.
 
 Example of combining two (assumed) 16x16 px textures into a 16x32 px texture.
 Note that if the source texture is not of the assumed size, the resulting texture
+will look different when other texture sizes are used (e.g. provided by texture packs).
 
     [combine:16x32:0,0=default_cobble.png:0,16=default_wood.png
 
