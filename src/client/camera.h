@@ -249,11 +249,7 @@ private:
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
 
-	f32 m_digging_anim_freq = ItemDefinition::DEFAULT_DIG_ANIM_FREQ;
-
-	// Placeholder value, this will be overwritten when Camera is
-	// initialized based on "repeat_place_time" setting.
-	f32 m_placing_anim_freq = ItemDefinition::DEFAULT_DIG_ANIM_FREQ;
+	f32 m_digging_anim_freq = ItemDefinition::DEFAULT_HAND_ANIM_FREQ;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;
