@@ -1572,7 +1572,8 @@ void ServerEnvironment::activateObjects(MapBlock *block, u32 dtime_s)
 	if (!block || m_shutting_down)
 		return;
 
-	// Reactivate objects that have not yet been removed by removeRemovedObjects()
+	// If an object was deactivated, but not yet converted to static by removeRemovedObjects(), then
+	// we need to abort the deactivation and resurrect it now.
 	for (const auto &[id, s_obj] : block->m_static_objects.getAllActives()) {
 		ServerActiveObject *obj = m_ao_manager.getActiveObject(id);
 		assert(!obj || obj->isGone());
