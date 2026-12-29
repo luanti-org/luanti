@@ -1587,6 +1587,9 @@ void ServerEnvironment::activateObjects(MapBlock *block, u32 dtime_s)
 			m_script->removeObjectReference(obj);
 			m_script->addObjectReference(obj);
 			obj->addedToEnvironment(dtime_s);
+
+			// FIXME: Consider resetting the objects internal state here.
+			// i.e. *obj = LuaEntitySAO(this, pos, static_data);
 		}
 	}
 

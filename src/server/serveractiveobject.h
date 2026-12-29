@@ -59,7 +59,7 @@ public:
 	// Safely mark the object for removal or deactivation
 	void markForRemoval();
 	void markForDeactivation();
-	void abortDeactivation() { m_pending_deactivation = false; };
+	void abortDeactivation() { m_pending_deactivation = false; }
 
 	/*
 		Some simple getters/setters
@@ -115,7 +115,7 @@ public:
 	}
 
 	// Sets the initial static data the to the current one
-	virtual void updateInitStaticData() {};
+	virtual void updateInitStaticData() {}
 
 	/*
 		Return false in here to never save and instead remove object
