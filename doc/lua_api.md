@@ -10942,7 +10942,7 @@ Used by `core.register_node`, `core.register_craftitem`, and
     wield_scale = {x = 1, y = 1, z = 1},
     -- Scale for the item when held in hand
 
-    wield_dig_anim_freq = 3.5f,
+    wield_dig_anim_freq = 3.5,
     -- Change the frequency (in Hertz) of the digging animation when held,
     -- Allows values between 0.5 and 30.0.
 
