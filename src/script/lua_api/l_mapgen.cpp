@@ -17,6 +17,7 @@
 #include "map_settings_manager.h"
 #include "emerge.h"
 #include "noise.h"
+#include "voxel.h"
 #include "mapgen/mg_biome.h"
 #include "mapgen/mg_ore.h"
 #include "mapgen/mg_decoration.h"
@@ -1717,25 +1718,12 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 	if (!mg_current || !bgen)
 		return 0;
 
-	const NodeDefManager *ndef = mg_current->ndef;
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MapgenBasic mg = MapgenBasic(mg_current, bgen, vm);
 
-	MapgenBasic mg;
-
-	mg.c_stone              = ndef->getId("mapgen_stone");
-	mg.c_water_source       = ndef->getId("mapgen_water_source");
-	mg.c_river_water_source = ndef->getId("mapgen_river_water_source");
-
-	mg.vm   = checkObject<LuaVoxelManip>(L, 1)->vm;
-	mg.ndef = ndef;
-	mg.biomegen = mg_current->biomegen;
-	mg.biomemap = bgen->biomemap;
-	mg.water_level = mg_current->water_level;
-
-	v3s16 pmin = lua_istable(L, 2) ? check_v3s16(L, 2) - v3s16(0,1,0) :
-			mg.vm->m_area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE - v3s16(0,1,0);
-	v3s16 pmax = lua_istable(L, 3) ? check_v3s16(L, 3) :
-			mg.vm->m_area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
-	sortBoxVerticies(pmin, pmax);
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
+	pmin -= v3s16(0,1,0);
 	v3s16 psize = pmax - pmin + v3s16(1,1,1);
 
 	if (psize.X != (s16)mg_current->csize.X ||
@@ -1749,16 +1737,15 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 
 	if (lua_isuserdata(L, 4)) {
 		LuaValueNoiseMap *nmap = checkObject<LuaValueNoiseMap>(L, 4);
-		Noise *noise = nmap->noise;
+		Noise *noise = nmap->getNoise();
 		if ((s16)noise->sx == psize.X && (s16)noise->sz >= psize.Z)
-			mg.noise_filler_depth = noise;
+			mg.setNoiseFillerDepth(noise);
 		else
 			warningstream << "generate_biomes: size of noisemap is inconsistent with chunk size,"
 					" noise will not be used" << std::endl;
 	}
 
-	mg.node_min = pmin;
-	mg.node_max = pmax;
+	mg.setExtent(pmin, pmax);
 	mg.generateBiomes();
 
 	return 0;
@@ -1775,27 +1762,14 @@ int ModApiMapgen::l_generate_biome_dust(lua_State *L)
 	if (!mg_current || !bgen)
 		return 0;
 
-	const NodeDefManager *ndef = mg_current->ndef;
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MapgenBasic mg = MapgenBasic(mg_current, bgen, vm);
 
-	MapgenBasic mg;
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
+	pmax -= v3s16(0,1,0);
 
-	mg.vm   = checkObject<LuaVoxelManip>(L, 1)->vm;
-	mg.m_bmgr = mg_current->m_emerge->biomemgr;
-	mg.ndef = ndef;
-	mg.biomegen = mg_current->biomegen;
-	mg.biomemap = bgen->biomemap;
-	mg.water_level = mg_current->water_level;
-
-	v3s16 pmin = lua_istable(L, 2) ? check_v3s16(L, 2) :
-			mg.vm->m_area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
-	v3s16 pmax = lua_istable(L, 3) ? check_v3s16(L, 3) - v3s16(0,1,0) :
-			mg.vm->m_area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE - v3s16(0,1,0);
-	sortBoxVerticies(pmin, pmax);
-
-	mg.node_min = pmin;
-	mg.node_max = pmax;
-	mg.full_node_min = mg.vm->m_area.MinEdge;
-	mg.full_node_max = mg.vm->m_area.MaxEdge;
+	mg.setExtent(pmin, pmax);
 	mg.dustTopNodes();
 
 	return 0;
@@ -2160,6 +2134,15 @@ int ModApiMapgen::set_lighting(lua_State *L, MMVManip *vm,
 
 	mg.setLighting(light, pmin, pmax);
 	return 0;
+}
+
+void ModApiMapgen::read_mapgen_edges(lua_State *L, int idx, const VoxelArea &area, v3s16 &pmin, v3s16 &pmax)
+{
+	pmin = lua_istable(L, idx) ? check_v3s16(L, idx) :
+			area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
+	pmax = lua_istable(L, idx+1) ? check_v3s16(L, idx+1) :
+			area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
+	sortBoxVerticies(pmin, pmax);
 }
 
 const EmergeManager *ModApiMapgen::getEmergeManager(lua_State *L)

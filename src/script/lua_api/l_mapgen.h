@@ -13,6 +13,7 @@ class MMVManip;
 class BiomeGen;
 class Mapgen;
 class EmergeManager;
+class VoxelArea;
 
 class ModApiMapgen : public ModApiBase
 {
@@ -166,6 +167,8 @@ private:
 
 	// Helpers
 
+	// read min/max mapgen positions from Lua, or from VoxelArea by default
+	static void read_mapgen_edges(lua_State *L, int idx, const VoxelArea &area, v3s16 &pmin, v3s16 &pmax);
 	// get a read-only(!) EmergeManager
 	static const EmergeManager *getEmergeManager(lua_State *L);
 	// get the thread-local or global BiomeGen (still read-only)

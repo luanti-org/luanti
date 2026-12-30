@@ -281,10 +281,9 @@ private:
 	inheriting MapgenBasic.
 */
 class MapgenBasic : public Mapgen {
-	friend class ModApiMapgen;
 public:
-	MapgenBasic() = default;
 	MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerge);
+	MapgenBasic(Mapgen *mg, const BiomeGen *bgen, MMVManip *vm);
 	virtual ~MapgenBasic();
 
 	virtual void generateBiomes();
@@ -293,6 +292,9 @@ public:
 	virtual void generateCavesRandomWalk(s16 max_stone_y, s16 large_cave_ymax);
 	virtual bool generateCavernsNoise(s16 max_stone_y);
 	virtual void generateDungeons(s16 max_stone_y);
+
+	void setNoiseFillerDepth(Noise *new_noise);
+	void setExtent(v3s16 nmin, v3s16 nmax);
 
 protected:
 	BiomeManager *m_bmgr = nullptr;

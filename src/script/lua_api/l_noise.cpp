@@ -376,6 +376,12 @@ luaL_Reg LuaValueNoiseMap::methods[] = {
 	{0,0}
 };
 
+
+Noise *LuaValueNoiseMap::getNoise()
+{
+	return noise;
+}
+
 ///////////////////////////////////////
 /*
 	LuaPseudoRandom

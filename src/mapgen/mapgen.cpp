@@ -615,10 +615,45 @@ MapgenBasic::MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerg
 }
 
 
+// Used by temporary MapgenBasic objects (generate_biomes and similar)
+MapgenBasic::MapgenBasic(Mapgen *mg, const BiomeGen *bgen, MMVManip *vm)
+{
+	this->csize = mg->csize;
+
+	const NodeDefManager *ndef = mg->ndef;
+	this->c_stone = ndef->getId("mapgen_stone");
+	this->c_water_source = ndef->getId("mapgen_water_source");
+	this->c_river_water_source = ndef->getId("mapgen_river_water_source");
+
+	this->vm = vm;
+	this->ndef = ndef;
+	this->biomegen = mg->biomegen;
+	this->biomemap = bgen->biomemap;
+	this->water_level = mg->water_level;
+	this->m_bmgr = mg->m_emerge->biomemgr;
+
+	this->full_node_min = vm->m_area.MinEdge;
+	this->full_node_max = vm->m_area.MaxEdge;
+}
+
+
 MapgenBasic::~MapgenBasic()
 {
 	if (heightmap)
 		delete []heightmap;
+}
+
+
+void MapgenBasic::setNoiseFillerDepth(Noise *new_noise)
+{
+	noise_filler_depth = new_noise;
+}
+
+
+void MapgenBasic::setExtent(v3s16 nmin, v3s16 nmax)
+{
+	node_min = nmin;
+	node_max = nmax;
 }
 
 
