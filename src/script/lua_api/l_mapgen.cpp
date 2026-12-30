@@ -1732,11 +1732,9 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 	v3s16 psize = pmax - pmin + v3s16(1,1,1);
 
 	if (psize.X != (s16)mg_current->csize.X ||
-			psize.Z > (s16)mg_current->csize.Z) {
-		errorstream << "generate_biomes: X/Z extent must match"
-				" mapgen chunk size" << std::endl;
-		return 0;
-	}
+			psize.Z > (s16)mg_current->csize.Z)
+		throw LuaError("generate_biomes: X/Z extent must match"
+				" mapgen chunk size");
 
 	mg.biomegen->calcBiomeNoise(pmin);
 
