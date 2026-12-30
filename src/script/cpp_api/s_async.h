@@ -75,12 +75,17 @@ public:
 	void registerStateInitializer(StateInitializer func);
 
 	/**
-	 * Create async engine tasks
+	 * Initialize async engine
 	 * @param num_engines Number of worker threads, 0 for automatic scaling
 	 * @param init_type String to set as 'INIT'
 	 * @param enable_security Enable mod security in workers?
 	 */
 	void initialize(unsigned int num_engines, const char *init_type, bool enable_security);
+
+	/**
+	 * Shut down async engine
+	 */
+	void shutdown();
 
 	/**
 	 * Queue an async job
@@ -229,6 +234,9 @@ public:
 
 	// Step handler that processes async results
 	void stepAsync();
+
+	// Shut down async engine. Must be called before destructor!
+	void shutdownAsync();
 
 	u32 queueAsync(std::string &&serialized_func,
 			PackedValue *param, const std::string &mod_origin);

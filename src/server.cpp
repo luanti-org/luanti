@@ -391,6 +391,8 @@ Server::~Server()
 	if (m_env) {
 		EnvAutoLock envlock(this);
 
+		m_script->shutdownAsync();
+
 		infostream << "Server: Executing shutdown hooks" << std::endl;
 		try {
 			m_script->on_shutdown();
