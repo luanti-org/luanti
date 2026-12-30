@@ -86,6 +86,7 @@
 		[scheduled bump for 5.18.0]
 	PROTOCOL VERSION 55
 		Added "move_camera" flag to TOCLIENT_ACTIVE_OBJECT_MESSAGES
+		"[combine:WxH:x1,y1,w1=" 3rd parameter extension
 		[scheduled bump for 5.19.0]
 */
 
