@@ -39,7 +39,6 @@ static constexpr f32 CAMERA_OFFSET_STEP = 200;
 static const char *setting_names[] = {
 	"view_bobbing_amount", "fov", "arm_inertia",
 	"show_nametag_backgrounds",
-	"repeat_place_time",
 };
 
 Camera::Camera(MapDrawControl &draw_control, Client *client, RenderingEngine *rendering_engine):
