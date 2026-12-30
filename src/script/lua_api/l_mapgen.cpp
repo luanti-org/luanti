@@ -1719,12 +1719,11 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 	NO_MAP_LOCK_REQUIRED;
 
 	auto *mg_current = getMapgen(L);
-	auto *bgen = getBiomeGen(L);
-	if (!mg_current || !bgen)
+	if (!mg_current)
 		return 0;
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
-	MapgenBasic mg = MapgenBasic(mg_current, bgen, vm);
+	MapgenBasic mg = MapgenBasic(mg_current, vm);
 
 	v3s16 pmin, pmax;
 	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
@@ -1761,12 +1760,11 @@ int ModApiMapgen::l_generate_biome_dust(lua_State *L)
 	NO_MAP_LOCK_REQUIRED;
 
 	auto *mg_current = getMapgen(L);
-	auto *bgen = getBiomeGen(L);
-	if (!mg_current || !bgen)
+	if (!mg_current)
 		return 0;
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
-	MapgenBasic mg = MapgenBasic(mg_current, bgen, vm);
+	MapgenBasic mg = MapgenBasic(mg_current, vm);
 
 	v3s16 pmin, pmax;
 	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);

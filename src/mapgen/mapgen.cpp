@@ -616,7 +616,7 @@ MapgenBasic::MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerg
 
 
 // Used by temporary MapgenBasic objects (generate_biomes and similar)
-MapgenBasic::MapgenBasic(Mapgen *mg, const BiomeGen *bgen, MMVManip *vm)
+MapgenBasic::MapgenBasic(Mapgen *mg, MMVManip *vm)
 {
 	this->csize = mg->csize;
 
@@ -628,7 +628,7 @@ MapgenBasic::MapgenBasic(Mapgen *mg, const BiomeGen *bgen, MMVManip *vm)
 	this->vm = vm;
 	this->ndef = ndef;
 	this->biomegen = mg->biomegen;
-	this->biomemap = bgen->biomemap;
+	this->biomemap = mg->biomemap;
 	this->water_level = mg->water_level;
 	this->m_bmgr = mg->m_emerge->biomemgr;
 

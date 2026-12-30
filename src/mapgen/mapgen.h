@@ -283,7 +283,7 @@ private:
 class MapgenBasic : public Mapgen {
 public:
 	MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerge);
-	MapgenBasic(Mapgen *mg, const BiomeGen *bgen, MMVManip *vm);
+	MapgenBasic(Mapgen *mg, MMVManip *vm);
 	virtual ~MapgenBasic();
 
 	virtual void generateBiomes();
