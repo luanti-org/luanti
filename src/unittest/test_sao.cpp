@@ -26,6 +26,7 @@ public:
 	void testStaticSave(ServerEnvironment *env);
 	void testNotSaved(ServerEnvironment *env);
 	void testActivate(ServerEnvironment *env);
+	void testReactivate(ServerEnvironment *env);
 	void testStaticToFalse(ServerEnvironment *env);
 	void testStaticToTrue(ServerEnvironment *env);
 	void testShutdown(ServerEnvironment *env);
@@ -92,6 +93,7 @@ void TestSAO::runTests(IGameDef *gamedef)
 	TEST(testStaticSave, &env);
 	TEST(testNotSaved, &env);
 	TEST(testActivate, &env);
+	TEST(testReactivate, &env);
 	TEST(testStaticToFalse, &env);
 	TEST(testStaticToTrue, &env);
 	// must be last since it shuts down the environment
@@ -223,6 +225,46 @@ void TestSAO::testActivate(ServerEnvironment *env)
 	// MapBlocks in further tests otherwise
 	// FIXME: figure out if this is a bug that needs to be fixed
 	env->step(m_step_interval);
+}
+
+void TestSAO::testReactivate(ServerEnvironment *env)
+{
+	Map &map = env->getMap();
+
+	const v3f testpos(0, 10 * BS, 50 * BS);
+	const v3s16 testblockpos = getNodeBlockPos(floatToInt(testpos, BS));
+
+	ServerActiveObject *obj = add_entity(env, testpos, "test:static");
+	UASSERT(obj);
+	u16 obj_id = obj->getId();
+
+	auto *block = map.getBlockNoCreateNoEx(testblockpos);
+	UASSERT(block);
+	assert_active_in_block(block, obj_id);
+
+	// Test reactivating blocks that contain deactivated objects that
+	// have no been fully removed yet
+	obj->m_known_by_count = 1; // causes step to not remove the object
+	env->step(m_step_interval);
+	auto const &active_blocks = env->getActiveBlocks();
+	UASSERT(active_blocks.find(testblockpos) == active_blocks.end());
+	obj_id = assert_active_in_block(block);
+	obj = env->getActiveObject(obj_id);
+	UASSERT(obj); // Object still exists but is marked as gone
+	UASSERT(obj->isGone());
+	obj->m_known_by_count = 0;
+
+	env->forceActivateBlock(block);
+	obj_id = assert_active_in_block(block);
+	obj = env->getActiveObject(obj_id);
+	UASSERT(obj);
+	UASSERT(!obj->isGone()); // Object is valid again
+
+	// Deactivate again
+	env->step(m_step_interval);
+	const auto &so = block->m_static_objects;
+	UASSERTEQ(size_t, so.getStoredSize(), 1);
+	UASSERTEQ(size_t, so.getActiveSize(), 0);
 }
 
 void TestSAO::testStaticToFalse(ServerEnvironment *env)
