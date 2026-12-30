@@ -15,7 +15,6 @@
 #include "servermap.h"
 #include "emerge_internal.h"
 #include "map_settings_manager.h"
-#include "emerge.h"
 #include "noise.h"
 #include "voxel.h"
 #include "mapgen/mg_biome.h"
