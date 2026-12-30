@@ -1631,61 +1631,40 @@ int ModApiMapgen::l_generate_decorations(lua_State *L)
 		return 0;
 
 	DecorationManager *decomgr;
-	Mapgen mg, *mgp = nullptr;
+	Mapgen *mgp = nullptr;
 	bool use_mapgen_biomes = readParam<bool>(L, 4, false);
-	MMVManip *oldvm = nullptr, *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
 	if (auto mg = getMapgen(L)) {
+		// If we're inside an 'on_generated' callback: use this instance.
 		decomgr = mg->m_emerge->decomgr;
-		if (use_mapgen_biomes) {
+		if (use_mapgen_biomes)
 			mgp = mg;
-			oldvm = mgp->vm;
-			if (!oldvm) {
-				goto no_vm;
-			}
-		}
 	} else {
-		if (use_mapgen_biomes) {
-			no_vm:
-			throw LuaError("use_mapgen_biomes specified outside a "
-				       "map generation context");
-		}
+		// Lua-initiated map modification
 		decomgr = emerge->decomgr;
 	}
+
+	Mapgen mg_tmp;
 	if (!mgp) {
-		mgp = &mg;
+		mgp = &mg_tmp;
 		// Intentionally truncates to s32, see Mapgen::Mapgen()
-		mg.seed = (s32)emerge->mgparams->seed;
-		mg.ndef = emerge->ndef;
+		mg_tmp.seed = (s32)emerge->mgparams->seed;
+		mg_tmp.vm = vm;
+		mg_tmp.ndef = emerge->ndef;
 	}
 
-	v3s16 pmin;
-	v3s16 pmax;
-	if (use_mapgen_biomes) {
-		assert(oldvm);
-		const v3s16 default_pmin = oldvm->m_area.MinEdge + MAP_BLOCKSIZE,
-			default_pmax = oldvm->m_area.MaxEdge - MAP_BLOCKSIZE;
-		pmin = lua_istable(L, 2) ? check_v3s16(L, 2) : default_pmin;
-		pmax = lua_istable(L, 3) ? check_v3s16(L, 3) : default_pmax;
-	} else {
-		const v3s16 default_pmin = vm->m_area.MinEdge + MAP_BLOCKSIZE,
-			default_pmax = vm->m_area.MaxEdge - MAP_BLOCKSIZE;
-		pmin = lua_istable(L, 2) ? check_v3s16(L, 2) : default_pmin;
-		pmax = lua_istable(L, 3) ? check_v3s16(L, 3) : default_pmax;
-	}
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
 
-	auto *bgen = getBiomeGen(L);
-	if (bgen)
-		mg.biomemap = bgen->biomemap;
-
-	pmin = lua_istable(L, 2) ? check_v3s16(L, 2) :
-		mg.vm->m_area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
-	pmax = lua_istable(L, 3) ? check_v3s16(L, 3) :
-		mg.vm->m_area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
-	sortBoxVerticies(pmin, pmax);
 	if (use_mapgen_biomes) {
-		assert(oldvm);
-		const v3s16 required_pmin = oldvm->m_area.MinEdge + MAP_BLOCKSIZE,
-			required_pmax = oldvm->m_area.MaxEdge - MAP_BLOCKSIZE;
+		if (!mgp->biomemap)
+			throw LuaError("use_mapgen_biomes specified outside a "
+					"map generation context");
+
+		const VoxelArea &area = mgp->vm->m_area;
+		const v3s16
+				required_pmin = area.MinEdge + MAP_BLOCKSIZE,
+				required_pmax = area.MaxEdge - MAP_BLOCKSIZE;
 		if (pmin != required_pmin || pmax != required_pmax)
 			throw LuaError("use_mapgen_biomes requires extents matching chunk area");
 	} else {
@@ -1693,16 +1672,17 @@ int ModApiMapgen::l_generate_decorations(lua_State *L)
 			throw LuaError("Specified voxel area out of VoxelManipulator bounds");
 	}
 
-	u32 blockseed = Mapgen::getBlockSeed(pmin, mg.seed);
+	const u32 blockseed = Mapgen::getBlockSeed(pmin, mgp->seed);
 
+	MMVManip *vm_old = mgp->vm;
 	mgp->vm = vm;
 	try {
 		decomgr->placeAllDecos(mgp, blockseed, pmin, pmax);
+		mgp->vm = vm_old;
 	} catch (...) {
-		mgp->vm = oldvm;
+		mgp->vm = vm_old;
 		throw;
 	}
-	mgp->vm = oldvm;
 
 	return 0;
 }
