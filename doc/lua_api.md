@@ -7539,10 +7539,14 @@ Environment access
       (see [Mapgen objects]), so that `core.generate_decorations`,
       `core.generate_ores` and `core.generate_biome_dust` will take
       them into account.
-* `core.generate_ores(vm[, pos1, pos2])`
+* `core.generate_ores(vm[, pos1, pos2, [use_mapgen_biomes]])`
     * Generate all registered ores within the VoxelManip `vm` and in the area
       from `pos1` to `pos2`.
     * `pos1` and `pos2` are optional and default to mapchunk minp and maxp.
+    * `use_mapgen_biomes` (optional boolean). For use in on_generated callbacks only.
+       If set to true, ores are placed in respect to the biome map of the current chunk.
+       `pos1` and `pos2` must match the positions of the current chunk, or an error will be raised.
+       default: `false`
 * `core.generate_decorations(vm[, pos1, pos2, [use_mapgen_biomes]])`
     * Generate all registered decorations within the VoxelManip `vm` and in the
       area from `pos1` to `pos2`.
