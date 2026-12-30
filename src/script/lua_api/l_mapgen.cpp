@@ -1579,7 +1579,7 @@ int ModApiMapgen::l_clear_registered_schematics(lua_State *L)
 }
 
 
-// generate_ores(vm, p1, p2)
+// generate_ores(vm, p1, p2, use_mapgen_biomes)
 int ModApiMapgen::l_generate_ores(lua_State *L)
 {
 	NO_MAP_LOCK_REQUIRED;
@@ -1589,33 +1589,58 @@ int ModApiMapgen::l_generate_ores(lua_State *L)
 		return 0;
 
 	OreManager *oremgr;
-	if (auto mg = getMapgen(L))
+	Mapgen *mgp = nullptr;
+	bool use_mapgen_biomes = readParam<bool>(L, 4, false);
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	if (auto mg = getMapgen(L)) {
+		// If we're inside an 'on_generated' callback: use this instance.
 		oremgr = mg->m_emerge->oremgr;
-	else
+		if (use_mapgen_biomes)
+			mgp = mg;
+	} else {
+		// Lua-initiated map modifications
 		oremgr = emerge->oremgr;
+	}
 
-	Mapgen mg;
-	// Intentionally truncates to s32, see Mapgen::Mapgen()
-	mg.seed = (s32)emerge->mgparams->seed;
-	mg.vm   = checkObject<LuaVoxelManip>(L, 1)->vm;
-	mg.ndef = emerge->ndef;
+	Mapgen mg_tmp;
+	if (!mgp) {
+		mgp = &mg_tmp;
+		// Intentionally truncates to s32, see Mapgen::Mapgen()
+		mg_tmp.seed = (s32)emerge->mgparams->seed;
+		mg_tmp.vm = vm;
+		mg_tmp.ndef = emerge->ndef;
+	}
 
-	auto *bgen = getBiomeGen(L);
-	if (bgen)
-		mg.biomemap = bgen->biomemap;
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
 
-	v3s16 pmin = lua_istable(L, 2) ? check_v3s16(L, 2) :
-			mg.vm->m_area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
-	v3s16 pmax = lua_istable(L, 3) ? check_v3s16(L, 3) :
-			mg.vm->m_area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
-	sortBoxVerticies(pmin, pmax);
+	if (use_mapgen_biomes) {
+		if (!mgp->biomemap)
+			throw LuaError("use_mapgen_biomes specified outside a "
+					"map generation context");
 
-	if (!mg.vm->m_area.contains(VoxelArea(pmin, pmax)))
-		throw LuaError("Specified voxel area out of VoxelManipulator bounds");
+		const VoxelArea &area = mgp->vm->m_area;
+		const v3s16
+				required_pmin = area.MinEdge + MAP_BLOCKSIZE,
+				required_pmax = area.MaxEdge - MAP_BLOCKSIZE;
+		if (pmin != required_pmin || pmax != required_pmax)
+			throw LuaError("use_mapgen_biomes requires extents matching chunk area");
+	} else {
+		if (!vm->m_area.contains(VoxelArea(pmin, pmax)))
+			throw LuaError("Specified voxel area out of VoxelManipulator bounds");
+	}
 
-	u32 blockseed = Mapgen::getBlockSeed(pmin, mg.seed);
+	const u32 blockseed = Mapgen::getBlockSeed(pmin, mgp->seed);
 
-	oremgr->placeAllOres(&mg, blockseed, pmin, pmax);
+	MMVManip *vm_old = mgp->vm;
+	mgp->vm = vm;
+	try {
+		oremgr->placeAllOres(mgp, blockseed, pmin, pmax);
+		mgp->vm = vm_old;
+	} catch (...) {
+		mgp->vm = vm_old;
+		throw;
+	}
 
 	return 0;
 }
