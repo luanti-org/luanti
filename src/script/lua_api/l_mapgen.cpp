@@ -1720,7 +1720,7 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 
 	auto *mg_current = getMapgen(L);
 	if (!mg_current)
-		return 0;
+		throw LuaError("Must be called in a on_generated callback only!");
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
 	MapgenBasic mg = MapgenBasic(mg_current, vm);
@@ -1743,8 +1743,8 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 		if ((s16)noise->sx == psize.X && (s16)noise->sz >= psize.Z)
 			mg.setNoiseFillerDepth(noise);
 		else
-			warningstream << "generate_biomes: size of noisemap is inconsistent with chunk size,"
-					" noise will not be used" << std::endl;
+			warningstream << "generate_biomes: size of noisemap is inconsistent"
+					" with chunk size, noise will not be used" << std::endl;
 	}
 
 	mg.setExtent(pmin, pmax);
@@ -1761,7 +1761,7 @@ int ModApiMapgen::l_generate_biome_dust(lua_State *L)
 
 	auto *mg_current = getMapgen(L);
 	if (!mg_current)
-		return 0;
+		throw LuaError("Must be called in a on_generated callback only!");
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
 	MapgenBasic mg = MapgenBasic(mg_current, vm);

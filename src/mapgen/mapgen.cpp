@@ -618,18 +618,24 @@ MapgenBasic::MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerg
 // Used by temporary MapgenBasic objects (generate_biomes and similar)
 MapgenBasic::MapgenBasic(Mapgen *mg, MMVManip *vm)
 {
+	this->water_level = mg->water_level;
+	this->mapgen_limit = mg->mapgen_limit;
+	this->flags = mg->flags;
 	this->csize = mg->csize;
 
+	this->seed = mg->seed;
+
 	const NodeDefManager *ndef = mg->ndef;
+	this->ndef = ndef;
 	this->c_stone = ndef->getId("mapgen_stone");
 	this->c_water_source = ndef->getId("mapgen_water_source");
 	this->c_river_water_source = ndef->getId("mapgen_river_water_source");
 
 	this->vm = vm;
-	this->ndef = ndef;
+
 	this->biomegen = mg->biomegen;
 	this->biomemap = mg->biomemap;
-	this->water_level = mg->water_level;
+
 	this->m_bmgr = mg->m_emerge->biomemgr;
 
 	this->full_node_min = vm->m_area.MinEdge;
