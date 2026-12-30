@@ -31,6 +31,13 @@ enum rate_stat_type : int {
 	AVG_LOSS_RATE,
 };
 
+enum class TransportType {
+	// Encrypted, used for multiplayer
+	QUIC,
+	// Unencrypted, for singleplayer
+	UDP,
+};
+
 class IPeer {
 public:
 	// Unique id of the peer
@@ -67,6 +74,7 @@ public:
 };
 
 // MTP = Minetest Protocol
-IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler);
+IConnection *createMTP(bool is_server, UDPSocket &&socket, PeerHandler *handler,
+		TransportType transport = TransportType::QUIC);
 
 } // namespace
