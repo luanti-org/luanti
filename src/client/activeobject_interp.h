@@ -39,6 +39,7 @@ public:
 	void step(float dtime) { m_time += dtime; }
 	double getTime() const { return m_time; }
 
+	bool empty() const { return m_samples.empty(); }
 	const std::deque<InterpSample> &getSamples() const { return m_samples; }
 
 	/// Reset the buffer and local timeline to a single snapshot at time zero.
@@ -49,8 +50,9 @@ public:
 			const v3f &vel, bool is_movement_end);
 
 	/// Append a sample received from the network.
-	/// If sample_dt is present, its timestamp continues from the previous
-	/// sample; otherwise the current local time is used.
+	/// The first sample after seed() uses the current local time as its
+	/// timestamp. Subsequent samples continue from the previous sample using
+	/// sample_dt when present, or the current local time otherwise.
 	void addNetworkSample(const std::optional<float> &sample_dt,
 			const v3f &pos, const v3f &rot, const v3f &vel,
 			bool is_movement_end);
@@ -69,6 +71,8 @@ public:
 
 private:
 	std::deque<InterpSample> m_samples;
+	/// Whether a network sample has been received since the last seed()
+	bool m_has_network_sample = false;
 	/// Local client simulation time, advanced in step()
 	double m_time = 0.0;
 	/// Render remote objects this far behind the newest received sample

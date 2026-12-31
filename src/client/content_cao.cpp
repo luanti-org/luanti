@@ -1055,7 +1055,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 			// Active objects are rendered from buffered server snapshots at a
 			// fixed delay, independent of the server's update cadence.
 			InterpSample sample;
-			if (m_interpolator.getSamples().empty()) {
+			if (m_interpolator.empty()) {
 				sample.pos = m_position;
 				sample.rot = m_rotation;
 				sample.vel = m_velocity;

@@ -35,6 +35,7 @@ static constexpr f32 CATCHUP_SPEED_MULTIPLIER = 4.0f;
 void ActiveObjectInterpolator::seed(const v3f &pos, const v3f &rot, const v3f &vel)
 {
 	m_samples.clear();
+	m_has_network_sample = false;
 	m_time = 0.0;
 	addSample(0.0, pos, rot, vel, true);
 }
@@ -65,13 +66,17 @@ void ActiveObjectInterpolator::addNetworkSample(
 		const std::optional<float> &sample_dt, const v3f &pos, const v3f &rot,
 		const v3f &vel, bool is_movement_end)
 {
+	// After seed(), m_time was reset but a server sample_dt may cover time
+	// before the reset (e.g. while an object was attached or a client was
+	// just activated). Anchor the first network sample to the local clock.
 	double sample_time = m_time;
+	if (sample_dt && m_has_network_sample && !m_samples.empty())
+		sample_time = m_samples.back().time + *sample_dt;
+	m_has_network_sample = true;
+
 	// sample_dt == 0 means the server sent multiple updates within one
 	// step (for example a mod calling move_to() multiple times); keep the
 	// same timestamp and let addSample() replace the previous sample.
-	if (sample_dt && !m_samples.empty())
-		sample_time = m_samples.back().time + *sample_dt;
-
 	addSample(sample_time, pos, rot, vel, is_movement_end);
 }
 

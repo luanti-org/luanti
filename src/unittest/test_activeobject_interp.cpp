@@ -94,6 +94,37 @@ TEST_CASE("ActiveObjectInterpolator sample timestamps") {
 	CHECK(near(old_server_interp.getSamples().back().time, 0.1f, 1e-9));
 }
 
+TEST_CASE("ActiveObjectInterpolator first sample after seed") {
+	ActiveObjectInterpolator interp;
+	interp.setDelay(0.3f);
+	interp.step(10.0f);
+	interp.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
+	interp.step(0.125f);
+
+	// A stale sample_dt from before seed() is ignored for the first network
+	// sample; its timestamp is anchored to local time instead.
+	interp.addNetworkSample(60.0f, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	REQUIRE(interp.getSamples().size() == 2);
+	CHECK(near(interp.getSamples().back().time, 0.125, 1e-9));
+
+	// Subsequent samples continue from the previous network sample.
+	interp.addNetworkSample(0.25f, v3f(2, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	REQUIRE(interp.getSamples().size() == 3);
+	CHECK(near(interp.getSamples().back().time, 0.375, 1e-9));
+
+	// Multiple network samples in the same frame: only the first is anchored
+	// to local time; the second still uses sample_dt.
+	ActiveObjectInterpolator same_frame;
+	same_frame.setDelay(0.3f);
+	same_frame.seed(v3f(0, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0));
+	same_frame.addNetworkSample(60.0f, v3f(1, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	REQUIRE(same_frame.getSamples().size() == 1);
+	CHECK(near(same_frame.getSamples().back().time, 0.0, 1e-9));
+	same_frame.addNetworkSample(0.25f, v3f(2, 0, 0), v3f(0, 0, 0), v3f(0, 0, 0), false);
+	REQUIRE(same_frame.getSamples().size() == 2);
+	CHECK(near(same_frame.getSamples().back().time, 0.25, 1e-9));
+}
+
 TEST_CASE("ActiveObjectInterpolator pruning and cap") {
 	ActiveObjectInterpolator interp;
 	interp.setDelay(0.3f);
