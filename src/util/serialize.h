@@ -56,6 +56,7 @@ static constexpr float F1000_MAX = (s32)((float)(S32_MAX) / FIXEDPOINT_FACTOR);
 #define WIDE_STRING_MAX_LEN 0xFFFF
 // 64 MB ought to be enough for anybody - Billy G.
 #define LONG_STRING_MAX_LEN (64 * 1024 * 1024)
+#define STRING_LIST_MAX_ITEMS (8 * 1024 * 1024)
 
 
 extern FloatType g_serialize_f32_type;

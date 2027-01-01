@@ -116,7 +116,8 @@ std::string serializeString16Array(const std::vector<std::string> &array)
 		return reinterpret_cast<u8*>(&ret[index]);
 	};
 
-	if (array.size() > U32_MAX)
+	static_assert(STRING_LIST_MAX_ITEMS <= U32_MAX);
+	if (array.size() > STRING_LIST_MAX_ITEMS)
 		throw SerializationError("serializeString16Array: too many strings");
 	ret.resize(4 + array.size() * 2);
 	writeU32(at(0), array.size());
@@ -146,6 +147,11 @@ std::vector<std::string> deserializeString16Array(std::istream &is)
 	u32 count = readU32(is);
 	if (is.gcount() != 4)
 		throw SerializationError("deserializeString16Array: count not read");
+
+	if (count > STRING_LIST_MAX_ITEMS) {
+		throw SerializationError("deserializeString16Array: too many: " + itos(count));
+	}
+
 	ret.resize(count);
 
 	// prepare string buffers as we read the sizes

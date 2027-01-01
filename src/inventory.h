@@ -17,6 +17,11 @@ struct ItemDefinition;
 struct ItemImageDef;
 struct ToolCapabilities;
 
+// Safety upper bound for the number of slots in a single inventory list.
+// Arbitrary number, big enough to not affect normal usage, as inventories
+// over few hundred slots would likely face UI usability issues.
+constexpr u32 INVENTORY_LIST_MAX_SIZE = 30000;
+
 struct ItemStack
 {
 	ItemStack() = default;

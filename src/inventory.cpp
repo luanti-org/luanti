@@ -1013,6 +1013,10 @@ void Inventory::deSerialize(std::istream &is)
 			std::getline(iss, listname, ' ');
 			iss>>listsize;
 
+			if (listsize > INVENTORY_LIST_MAX_SIZE)
+				throw SerializationError("Inventory::deSerialize(): list '" + listname
+					+ "' too large: " + itos(listsize) + " slots)");
+
 			InventoryList *list = getList(listname);
 			bool create_new = !list;
 			if (create_new)
