@@ -1602,11 +1602,11 @@ void Client::handleCommand_Camera(NetworkPacket* pkt)
 	LocalPlayer *player = m_env.getLocalPlayer();
 	assert(player);
 
+	auto &cam = player->camera;
+
 	u8 tmp;
 	*pkt >> tmp;
-	player->allowed_camera_mode = static_cast<CameraMode>(tmp);
-	if (player->allowed_camera_mode >= CameraMode_END)
-		player->allowed_camera_mode = CAMERA_MODE_ANY;
+	cam.allowed_mode = tmp < CameraMode_END ? static_cast<CameraMode>(tmp) : CAMERA_MODE_ANY;
 
 	m_client_event_queue.push(new ClientEvent(CE_UPDATE_CAMERA));
 }

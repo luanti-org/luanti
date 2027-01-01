@@ -155,6 +155,18 @@ enum CameraMode : int {
 	CameraMode_END // Dummy for validity check
 };
 
+struct PlayerCameraSpec
+{
+	CameraMode allowed_mode = CAMERA_MODE_ANY;
+
+	inline bool operator==(const PlayerCameraSpec &other) const {
+		return allowed_mode == other.allowed_mode;
+	}
+	inline bool operator!=(const PlayerCameraSpec &other) const {
+		return !(*this == other);
+	}
+};
+
 extern const struct EnumString es_CameraMode[];
 
 // Note: Part of the protocol, do not reorder.
@@ -187,7 +199,7 @@ public:
 
 	const std::string& getName() const { return m_name; }
 
-	CameraMode allowed_camera_mode = CAMERA_MODE_ANY;
+	PlayerCameraSpec camera;
 
 	v3f eye_offset_first;
 	v3f eye_offset_third;
