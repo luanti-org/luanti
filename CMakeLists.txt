@@ -89,6 +89,9 @@ endif()
 set(ENABLE_UPDATE_CHECKER (NOT ${DEVELOPMENT_BUILD}) CACHE BOOL
 	"Whether to enable update checks by default")
 
+set(ENABLE_DONATION_NAG (NOT ${DEVELOPMENT_BUILD}) CACHE BOOL
+	"Whether to enable the donation reminder by default")
+
 # Included stuff
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules/")
 

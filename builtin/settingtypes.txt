@@ -1007,6 +1007,9 @@ enable_split_login_register (Enable split login/register) bool true
 #    If this is empty the engine will never check for updates.
 update_information_url (Update information URL) string https://www.luanti.org/release_info.json
 
+#    Show a one-time reminder in the main menu, two weeks after first use, asking you to support Luanti with a donation.
+donation_nag (Donation reminder) bool true
+
 [*Server] [server]
 
 #    Name of the player.
