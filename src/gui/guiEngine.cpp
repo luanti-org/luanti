@@ -406,6 +406,7 @@ void GUIEngine::run()
 	}
 	framemarker.end();
 
+	m_script->shutdownAsync();
 	m_script->beforeClose();
 
 	RenderingEngine::autosaveScreensizeAndCo(initial_screen_size, initial_window_maximized);

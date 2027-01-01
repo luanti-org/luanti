@@ -27,8 +27,13 @@ static constexpr int AUTOSCALE_DELAY_MS = 1000;
 static constexpr int STUCK_DELAY_MS = 11500;
 
 /******************************************************************************/
-AsyncEngine::~AsyncEngine()
+void AsyncEngine::shutdown()
 {
+	autoscaleMaxWorkers = 0;
+	jobQueueMutex.lock();
+	jobQueue.clear();
+	jobQueueMutex.unlock();
+
 	// Request all threads to stop
 	for (AsyncWorkerThread *workerThread : workerThreads) {
 		workerThread->stop();
@@ -50,21 +55,25 @@ AsyncEngine::~AsyncEngine()
 	for (AsyncWorkerThread *workerThread : workerThreads) {
 		delete workerThread;
 	}
-
-	jobQueueMutex.lock();
-	jobQueue.clear();
-	jobQueueMutex.unlock();
 	workerThreads.clear();
 }
 
-/******************************************************************************/
+AsyncEngine::~AsyncEngine()
+{
+	// must call shutdown() first, this is only a fail-safe
+	if (!workerThreads.empty()) {
+		assert(0);
+		errorstream << FUNCTION_NAME << ": not shut down properly!" << std::endl;
+		shutdown();
+	}
+}
+
 void AsyncEngine::registerStateInitializer(StateInitializer func)
 {
 	FATAL_ERROR_IF(initDone, "Initializer may not be registered after init");
 	stateInitializers.push_back(func);
 }
 
-/******************************************************************************/
 void AsyncEngine::initialize(unsigned int num_engines, const char *init_type, bool enable_security)
 {
 	FATAL_ERROR_IF(initDone, "Already initialized");
@@ -396,4 +405,9 @@ bool ScriptApiAsync::cancelAsync(u32 id)
 void ScriptApiAsync::stepAsync()
 {
 	asyncEngine.step(getStack());
+}
+
+void ScriptApiAsync::shutdownAsync()
+{
+	asyncEngine.shutdown();
 }
