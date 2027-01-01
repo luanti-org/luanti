@@ -11,7 +11,7 @@
 #define CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER 1
 #include "catch.h"
 
-#include "irrlichttypes.h"
+#include "irr_types.h"
 #include "util/checked_ops.h"
 
 template<typename T>
