@@ -645,21 +645,7 @@ MapgenBasic::MapgenBasic(Mapgen *mg, MMVManip *vm)
 
 MapgenBasic::~MapgenBasic()
 {
-	if (heightmap)
-		delete []heightmap;
-}
-
-
-void MapgenBasic::setNoiseFillerDepth(Noise *new_noise)
-{
-	noise_filler_depth = new_noise;
-}
-
-
-void MapgenBasic::setExtent(v3s16 nmin, v3s16 nmax)
-{
-	node_min = nmin;
-	node_max = nmax;
+	delete []heightmap;
 }
 
 

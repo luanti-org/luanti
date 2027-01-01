@@ -293,8 +293,8 @@ public:
 	virtual bool generateCavernsNoise(s16 max_stone_y);
 	virtual void generateDungeons(s16 max_stone_y);
 
-	void setNoiseFillerDepth(Noise *new_noise);
-	void setExtent(v3s16 nmin, v3s16 nmax);
+	void setNoiseFillerDepth(Noise *new_noise) { noise_filler_depth = new_noise; }
+	void setExtent(v3s16 nmin, v3s16 nmax) { node_min = nmin; node_max = nmax; }
 
 protected:
 	BiomeManager *m_bmgr = nullptr;

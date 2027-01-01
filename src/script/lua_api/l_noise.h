@@ -82,7 +82,7 @@ public:
 
 	static const char className[];
 
-	Noise *getNoise();
+	Noise *getNoise() { return noise; }
 };
 
 /*

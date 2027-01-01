@@ -463,6 +463,16 @@ static size_t get_biome_list(lua_State *L, int index,
 	return fail_count;
 }
 
+
+void read_mapgen_edges(lua_State *L, int idx, const VoxelArea &area, v3s16 &pmin, v3s16 &pmax)
+{
+	pmin = lua_istable(L, idx) ? check_v3s16(L, idx) :
+			area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
+	pmax = lua_istable(L, idx+1) ? check_v3s16(L, idx+1) :
+			area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
+	sortBoxVerticies(pmin, pmax);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 // get_biome_id(biomename)
@@ -1722,7 +1732,7 @@ int ModApiMapgen::l_generate_biomes(lua_State *L)
 		throw LuaError("Must be called in a on_generated callback only!");
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
-	MapgenBasic mg = MapgenBasic(mg_current, vm);
+	MapgenBasic mg(mg_current, vm);
 
 	v3s16 pmin, pmax;
 	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
@@ -1763,7 +1773,7 @@ int ModApiMapgen::l_generate_biome_dust(lua_State *L)
 		throw LuaError("Must be called in a on_generated callback only!");
 
 	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
-	MapgenBasic mg = MapgenBasic(mg_current, vm);
+	MapgenBasic mg(mg_current, vm);
 
 	v3s16 pmin, pmax;
 	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
@@ -2134,15 +2144,6 @@ int ModApiMapgen::set_lighting(lua_State *L, MMVManip *vm,
 
 	mg.setLighting(light, pmin, pmax);
 	return 0;
-}
-
-void ModApiMapgen::read_mapgen_edges(lua_State *L, int idx, const VoxelArea &area, v3s16 &pmin, v3s16 &pmax)
-{
-	pmin = lua_istable(L, idx) ? check_v3s16(L, idx) :
-			area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
-	pmax = lua_istable(L, idx+1) ? check_v3s16(L, idx+1) :
-			area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
-	sortBoxVerticies(pmin, pmax);
 }
 
 const EmergeManager *ModApiMapgen::getEmergeManager(lua_State *L)
