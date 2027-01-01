@@ -6592,6 +6592,8 @@ Utilities
       get_all_craft_recipes_fuel = true,
       -- Whether `core.get_all_craft_recipes` may return the `replacements` field (5.17.0)
       get_all_craft_recipes_replacements = true,
+      -- core.generate_ores() supports `use_mapgen_biomes` parameter (5.19.0)
+      generate_ores_biomes = true,
   }
   ```
 
