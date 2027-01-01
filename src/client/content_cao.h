@@ -13,7 +13,7 @@
 #include "constants.h"
 #include "itemgroup.h"
 #include "client/tile.h"
-#include "quaternion.h"
+#include "client/activeobject_interp.h"
 #include <cassert>
 #include <memory>
 #include <optional>
@@ -32,54 +32,8 @@ class WieldMeshSceneNode;
 enum class LocalPlayerAnimation : u8;
 
 /*
-	SmoothTranslator and other helpers
+	Other helpers
 */
-
-template<typename T>
-struct SmoothTranslator
-{
-	T val_old;
-	T val_current;
-	T val_target;
-	f32 anim_time = 0;
-	f32 anim_time_counter = 0;
-	bool aim_is_end = true;
-
-	SmoothTranslator() = default;
-
-	void init(T current);
-
-	void update(T new_target, bool is_end_position = false,
-		float update_interval = -1);
-
-	void translate(f32 dtime);
-};
-
-struct SmoothTranslatorWrapped : SmoothTranslator<f32>
-{
-	void translate(f32 dtime);
-};
-
-/// Quaternion-based spherical rotation interpolation.
-class RotationInterpolator
-{
-	core::quaternion old, cur, target;
-	f32 progress = 0;
-	f32 interp_duration = 0;
-
-public:
-
-	/// @return Euler angles in degrees, right-handed, Z-X-Y rotation order.
-	v3f get() const;
-
-	/// @param rot Euler angles in degrees, right-handed, Z-X-Y rotation order.
-	void reset(v3f rot);
-
-	/// @param rot Euler angles in degrees, right-handed, Z-X-Y rotation order.
-	void update(v3f rot, f32 update_interval = 0);
-
-	void step(f32 dtime);
-};
 
 struct MeshAnimationInfo {
 	u32 i; /// index of mesh buffer
@@ -125,12 +79,12 @@ private:
 	// Movement
 	v3f m_position = v3f(0.0f, 10.0f * BS, 0);
 	v3f m_velocity;
-	v3f m_acceleration;
 	/// Rotation as right-handed Z-X-Y Euler angles
 	v3f m_rotation;
 	u16 m_hp = 1;
-	SmoothTranslator<v3f> pos_translator;
-	RotationInterpolator rot_interpolator;
+
+	// Snapshot interpolation for remote objects
+	ActiveObjectInterpolator m_interpolator;
 
 	// Spritesheet stuff
 	// TODO move into own struct
@@ -297,7 +251,7 @@ public:
 
 	void updateMarker();
 
-	void updateNodePos(bool interpolate_rot = true);
+	void updateNodePos();
 
 	void step(float dtime, ClientEnvironment *env) override;
 

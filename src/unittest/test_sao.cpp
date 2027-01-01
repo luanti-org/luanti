@@ -9,6 +9,7 @@
 #include "serverenvironment.h"
 #include "servermap.h"
 #include "emerge.h"
+#include "util/serialize.h"
 
 /*
  * Tests how SAOs behave in the server environment.
@@ -29,6 +30,7 @@ public:
 	void testReactivate(ServerEnvironment *env);
 	void testStaticToFalse(ServerEnvironment *env);
 	void testStaticToTrue(ServerEnvironment *env);
+	void testPositionCadence(ServerEnvironment *env);
 	void testShutdown(ServerEnvironment *env);
 
 private:
@@ -96,6 +98,7 @@ void TestSAO::runTests(IGameDef *gamedef)
 	TEST(testReactivate, &env);
 	TEST(testStaticToFalse, &env);
 	TEST(testStaticToTrue, &env);
+	TEST(testPositionCadence, &env);
 	// must be last since it shuts down the environment
 	TEST(testShutdown, &env);
 
@@ -350,6 +353,80 @@ void TestSAO::testStaticToTrue(ServerEnvironment *env)
 	UASSERT(block);
 	UASSERTEQ(size_t, block->m_static_objects.getStoredSize(), 1);
 	UASSERTEQ(size_t, block->m_static_objects.getActiveSize(), 0);
+}
+
+static size_t drainPositionMessages(LuaEntitySAO *obj, f32 *sample_dt = nullptr)
+{
+	std::queue<ActiveObjectMessage> queue;
+	obj->dumpAOMessagesToQueue(queue);
+	size_t count = 0;
+	while (!queue.empty()) {
+		std::string data = std::move(queue.front().datastring);
+		queue.pop();
+		if (data.empty() || (u8)data[0] != AO_CMD_UPDATE_POSITION)
+			continue;
+		count++;
+		if (sample_dt) {
+			std::istringstream is(data, std::ios::binary);
+			u8 cmd = readU8(is);
+			UASSERTEQ(u8, cmd, AO_CMD_UPDATE_POSITION);
+			readV3F32(is); // pos
+			readV3F32(is); // velocity
+			readV3F32(is); // acceleration
+			readV3F32(is); // rotation
+			readU8(is); // do_interpolate
+			readU8(is); // is_movement_end
+			readF32(is); // update_interval
+			readU8(is); // do_interpolate_rotation
+			UASSERT(canRead(is));
+			*sample_dt = readF32(is);
+		}
+	}
+	return count;
+}
+
+void TestSAO::testPositionCadence(ServerEnvironment *env)
+{
+	// Slow moving object: below all normal change thresholds, so only the
+	// force-send cap produces updates.
+	const v3f test_pos(0, 4 * BS, 0);
+	auto obj = add_entity(env, test_pos, "test:non_static");
+	UASSERT(obj);
+	obj->accessObjectProperties()->physical = false;
+	obj->setVelocity(v3f(0.5f, 0, 0)); // 0.05 nodes/s
+	drainPositionMessages(obj);
+
+	const f32 server_step = 0.09f;
+	f32 last_sample_dt = -1.0f;
+	size_t sent_count = 0;
+	for (int i = 0; i < 9; i++) {
+		obj->step(server_step, true);
+		sent_count += drainPositionMessages(obj, &last_sample_dt);
+	}
+	// Should be forced at roughly 3-4 send intervals.
+	UASSERT(sent_count >= 2);
+	UASSERT(sent_count <= 3);
+	UASSERT(last_sample_dt > 0.25f && last_sample_dt < 0.4f);
+
+	// Stationary object with no velocity must not be force-sent.
+	auto stationary = add_entity(env, test_pos + v3f(2 * BS, 0, 0),
+			"test:non_static");
+	UASSERT(stationary);
+	stationary->accessObjectProperties()->physical = false;
+	stationary->setVelocity(v3f(0, 0, 0));
+	// Initial position and the old move-precision carry-over send first;
+	// after that a stationary object must be silent.
+	for (int i = 0; i < 2; i++) {
+		stationary->step(server_step, true);
+		drainPositionMessages(stationary);
+	}
+	for (int i = 0; i < 9; i++) {
+		stationary->step(server_step, true);
+		UASSERTEQ(size_t, drainPositionMessages(stationary), 0);
+	}
+
+	obj->markForRemoval();
+	stationary->markForRemoval();
 }
 
 void TestSAO::testShutdown(ServerEnvironment *env)

@@ -22,7 +22,6 @@
 #include "util/numeric.h"
 #include "util/serialize.h"
 #include "camera.h" // CameraModes
-#include "collision.h"
 #include "content_cso.h"
 #include "clientobject.h"
 #include "environment.h"
@@ -50,113 +49,6 @@
 struct ToolCapabilities;
 
 std::unordered_map<u16, ClientActiveObject::Factory> ClientActiveObject::m_types;
-
-template<typename T>
-void SmoothTranslator<T>::init(T current)
-{
-	val_old = current;
-	val_current = current;
-	val_target = current;
-	anim_time = 0;
-	anim_time_counter = 0;
-	aim_is_end = true;
-}
-
-template<typename T>
-void SmoothTranslator<T>::update(T new_target, bool is_end_position, float update_interval)
-{
-	aim_is_end = is_end_position;
-	val_old = val_current;
-	val_target = new_target;
-	if (update_interval > 0) {
-		anim_time = update_interval;
-	} else {
-		if (anim_time < 0.001 || anim_time > 1.0)
-			anim_time = anim_time_counter;
-		else
-			anim_time = anim_time * 0.9 + anim_time_counter * 0.1;
-	}
-	anim_time_counter = 0;
-}
-
-template<typename T>
-void SmoothTranslator<T>::translate(f32 dtime)
-{
-	anim_time_counter = anim_time_counter + dtime;
-	T val_diff = val_target - val_old;
-	f32 moveratio = 1.0;
-	if (anim_time > 0.001)
-		moveratio = anim_time_counter / anim_time;
-	f32 move_end = aim_is_end ? 1.0 : 1.5;
-
-	// Move a bit less than should, to avoid oscillation
-	moveratio = std::min(moveratio * 0.8f, move_end);
-	val_current = val_old + val_diff * moveratio;
-}
-
-void SmoothTranslatorWrapped::translate(f32 dtime)
-{
-	anim_time_counter = anim_time_counter + dtime;
-	f32 val_diff = std::abs(val_target - val_old);
-	if (val_diff > 180.f)
-		val_diff = 360.f - val_diff;
-
-	f32 moveratio = 1.0;
-	if (anim_time > 0.001)
-		moveratio = anim_time_counter / anim_time;
-	f32 move_end = aim_is_end ? 1.0 : 1.5;
-
-	// Move a bit less than should, to avoid oscillation
-	moveratio = std::min(moveratio * 0.8f, move_end);
-	wrappedApproachShortest(val_current, val_target,
-		val_diff * moveratio, 360.f);
-}
-
-// TODO the rotation interpolator currently converts back and forth between Euler angles and quaternions.
-// In the future, we might want to use quaternions as the primary internal representation.
-// However, we might need to keep Euler angles around as mods have likely come to expect
-// that get_rotation() returns the particular Euler angle representation they passed in.
-
-static inline core::quaternion quat_from_euler(v3f rot)
-{
-	// Also invert to treat right-handed quaternion as left-handed.
-	rot *= -core::DEGTORAD;
-	return core::quaternion::eulerZXY(rot.X, rot.Y, rot.Z);
-}
-
-static inline v3f euler_from_quat(core::quaternion q)
-{
-	// Also invert to convert left-handed Euler angles back to right handed.
-	return -getPitchYawRoll(q.getMatrix());
-}
-
-v3f RotationInterpolator::get() const
-{
-	return euler_from_quat(cur);
-}
-
-void RotationInterpolator::reset(v3f rot)
-{
-	old = cur = target = quat_from_euler(rot);
-}
-
-void RotationInterpolator::update(v3f rot, f32 update_interval)
-{
-	old = cur;
-	target = quat_from_euler(rot);
-	progress = 0;
-	interp_duration = update_interval;
-	if (update_interval == 0)
-		cur = target;
-}
-
-void RotationInterpolator::step(f32 dtime)
-{
-	if (interp_duration == 0)
-		return;
-	progress = std::min(progress + dtime, interp_duration);
-	cur.slerp(old, target, progress / interp_duration);
-}
 
 /*
 	Other stuff
@@ -274,6 +166,7 @@ GenericCAO::GenericCAO(Client *client, ClientEnvironment *env):
 		ClientActiveObject::registerType(getType(), create);
 	} else {
 		m_client = client;
+		m_interpolator.setDelay(g_settings->getFloat("ao_interp_delay", 0.05f, 0.5f));
 	}
 }
 
@@ -333,15 +226,17 @@ void GenericCAO::processInitData(const std::string &data)
 		}
 	}
 
+	m_rotation = wrapDegrees_0_360_v3f(m_rotation);
+	// Seed before processing init messages so embedded position updates can
+	// use and replace the initial sample.
+	m_interpolator.seed(m_position, m_rotation, m_velocity);
+
 	const u8 num_messages = readU8(is);
 	for (u8 i = 0; i < num_messages; i++) {
 		std::string message = deSerializeString32(is);
 		processMessage(message);
 	}
 
-	m_rotation = wrapDegrees_0_360_v3f(m_rotation);
-	pos_translator.init(m_position);
-	rot_interpolator.reset(m_rotation);
 	updateNodePos();
 }
 
@@ -379,7 +274,7 @@ void GenericCAO::updateParentChain() const
 const v3f GenericCAO::getPosition() const
 {
 	if (!getParent())
-		return pos_translator.val_current;
+		return m_position;
 
 	// Calculate real position in world based on MatrixNode
 	if (m_matrixnode) {
@@ -505,6 +400,12 @@ void GenericCAO::setAttachment(const AttachmentData &attachment)
 			parent->addAttachmentChild(m_id);
 	}
 	updateAttachments();
+
+	if (attachment.parent_id != old_parent) {
+		// Re-seed interpolation so attaching/detaching doesn't interpolate
+		// from stale samples.
+		m_interpolator.seed(getPosition(), m_rotation, v3f(0.0f));
+	}
 
 	// Forcibly show attachments if required by set_attach
 	if (m_attachment.flags & AttachmentData::FORCE_VISIBLE) {
@@ -1002,7 +903,7 @@ void GenericCAO::updateNametag()
 	}
 }
 
-void GenericCAO::updateNodePos(bool interpolate_rot)
+void GenericCAO::updateNodePos()
 {
 	if (getParent() != NULL)
 		return;
@@ -1015,14 +916,10 @@ void GenericCAO::updateNodePos(bool interpolate_rot)
 	scene::ISceneNode *node = getSceneNode();
 
 	v3s16 camera_offset = m_env->getCameraOffset();
-	v3f pos = pos_translator.val_current -
-			intToFloat(camera_offset, BS);
+	v3f pos = m_position - intToFloat(camera_offset, BS);
 	getPosRotMatrix().setTranslation(pos);
 	if (node && node != m_spritenode) { // rotate if not a sprite
-		// player rotations are never interpolated
-		v3f rot = (!interpolate_rot || m_is_local_player)
-				? -m_rotation : -rot_interpolator.get();
-		setPitchYawRoll(getPosRotMatrix(), rot);
+		setPitchYawRoll(getPosRotMatrix(), -m_rotation);
 	}
 }
 
@@ -1033,17 +930,16 @@ void GenericCAO::updateCameraOffset()
 
 void GenericCAO::step(float dtime, ClientEnvironment *env)
 {
+	m_interpolator.step(dtime);
+
 	// Handle model animations and update positions instantly to prevent lags
 	if (m_is_local_player) {
 		LocalPlayer *player = m_env->getLocalPlayer();
 		m_position = player->getPosition();
-		pos_translator.val_current = m_position;
 		m_rotation.Y = wrapDegrees_0_360(player->getYaw());
-		rot_interpolator.reset(m_rotation);
 
 		if (m_is_visible) {
 			m_velocity = v3f(0,0,0);
-			m_acceleration = v3f(0,0,0);
 			const PlayerControl &controls = player->getPlayerControl();
 			f32 new_speed = player->local_animation_speed;
 
@@ -1149,42 +1045,32 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 		// Set these for later
 		m_position = getPosition();
 		m_velocity = v3f(0,0,0);
-		m_acceleration = v3f(0,0,0);
-		pos_translator.val_current = m_position;
-		pos_translator.val_target = m_position;
 	} else {
-		rot_interpolator.step(dtime);
-		v3f lastpos = pos_translator.val_current;
+		v3f previous_pos = m_position;
 
-		if(m_prop.physical)
-		{
-			aabb3f box = m_prop.collisionbox;
-			box.MinEdge *= BS;
-			box.MaxEdge *= BS;
-			CollisionMoveResult moveresult;
-			v3f p_pos = m_position;
-			v3f p_velocity = m_velocity;
-			moveresult = collisionMoveSimple(env,env->getGameDef(),
-					box, m_prop.stepheight, dtime,
-					&p_pos, &p_velocity, m_acceleration,
-					this, m_prop.collideWithObjects, m_prop.step_up_mode);
-			// Apply results
-			m_position = p_pos;
-			m_velocity = p_velocity;
-
-			bool is_end_position = moveresult.collides;
-			pos_translator.update(m_position, is_end_position, dtime);
+		if (m_is_local_player) {
+			// LocalPlayer already simulates movement and collisions.
+			updateNodePos();
 		} else {
-			m_position += dtime * m_velocity + 0.5 * dtime * dtime * m_acceleration;
-			m_velocity += dtime * m_acceleration;
-			pos_translator.update(m_position, pos_translator.aim_is_end,
-					pos_translator.anim_time);
+			// Active objects are rendered from buffered server snapshots at a
+			// fixed delay, independent of the server's update cadence.
+			InterpSample sample;
+			if (m_interpolator.empty()) {
+				sample.pos = m_position;
+				sample.rot = m_rotation;
+				sample.vel = m_velocity;
+			} else {
+				sample = m_interpolator.getSample();
+			}
+			m_interpolator.limitCatchup(sample, previous_pos, dtime);
+			m_position = sample.pos;
+			m_velocity = sample.vel;
+			m_rotation = sample.rot;
+			updateNodePos();
 		}
-		pos_translator.translate(dtime);
-		updateNodePos();
 
-		float moved = lastpos.getDistanceFrom(pos_translator.val_current);
-		m_step_distance_counter += moved;
+		float moved_distance = previous_pos.getDistanceFrom(m_position);
+		m_step_distance_counter += moved_distance;
 		if (m_step_distance_counter > 1.5f * BS) {
 			m_step_distance_counter = 0.0f;
 			if (!m_is_local_player && m_prop.makes_footstep_sound) {
@@ -1249,7 +1135,7 @@ void GenericCAO::step(float dtime, ClientEnvironment *env)
 			// Negative values of max_rotation_per_sec mean disabled.
 			m_rotation.Y = target_yaw;
 		}
-		updateNodePos(false);
+		updateNodePos();
 	}
 }
 
@@ -1721,32 +1607,56 @@ void GenericCAO::processMessage(const std::string &data)
 	} else if (cmd == AO_CMD_UPDATE_POSITION) {
 		// Not sent by the server if this object is an attachment.
 		// We might however get here if the server notices the object being detached before the client.
-		m_position = readV3F32(is);
-		m_velocity = readV3F32(is);
-		m_acceleration = readV3F32(is);
-		m_rotation = readV3F32(is);
+		v3f pos = readV3F32(is);
+		v3f vel = readV3F32(is);
+		(void)readV3F32(is); // acceleration is simulated server-side
+		v3f rot = wrapDegrees_0_360_v3f(readV3F32(is));
 
-		m_rotation = wrapDegrees_0_360_v3f(m_rotation);
 		bool do_interpolate = readU8(is);
-		bool is_end_position = readU8(is);
-		float update_interval = readF32(is);
+		bool is_movement_end = readU8(is);
+		(void)readF32(is); // update_interval (legacy)
 		bool do_interpolate_rotation = canRead(is) ? readU8(is) : true;
+		// Server-side time since the previous position sample. Missing when
+		// talking to an older server.
+		std::optional<f32> sample_dt;
+		if (canRead(is))
+			sample_dt = readF32(is);
 
-		if(getParent() != NULL) // Just in case
+		auto applyServerState = [&] {
+			m_position = pos;
+			m_velocity = vel;
+			m_rotation = rot;
+		};
+
+		if(getParent() != NULL) { // Just in case
+			applyServerState();
 			return;
-
-		if(do_interpolate)
-		{
-			if(!m_prop.physical)
-				pos_translator.update(m_position, is_end_position, update_interval);
-		} else {
-			pos_translator.init(m_position);
 		}
-		if (do_interpolate_rotation)
-			rot_interpolator.update(m_rotation, update_interval);
-		else
-			rot_interpolator.reset(m_rotation);
-		updateNodePos();
+
+		if (m_is_local_player) {
+			// LocalPlayer position is simulated client-side.
+			applyServerState();
+			updateNodePos();
+			return;
+		}
+
+		if (!do_interpolate) {
+			// Teleport: clear the buffer and snap immediately.
+			applyServerState();
+			m_interpolator.seed(pos, rot, vel);
+			updateNodePos();
+			return;
+		}
+
+		m_interpolator.addNetworkSample(
+				sample_dt, pos, rot, vel, is_movement_end);
+
+		if (!do_interpolate_rotation) {
+			// Flatten buffered rotations so the rotation snaps now.
+			m_interpolator.snapRotation(rot);
+			m_rotation = rot;
+			updateNodePos();
+		}
 	} else if (cmd == AO_CMD_SET_TEXTURE_MOD) {
 		std::string mod = deSerializeString16(is);
 
