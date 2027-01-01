@@ -154,8 +154,11 @@ void main(void)
 	color.b += max(0.0, 0.021 - abs(0.2 * brightness - 0.021) +
 		0.07 * brightness);
 
-	varColor = clamp(color, 0.0, 1.0);
-
+#if ENABLE_TONE_MAPPING
+	varColor = color;
+#else
+	varColor = min(color, vec4(1.));
+#endif
 
 #ifdef ENABLE_DYNAMIC_SHADOWS
 	if (f_shadow_strength > 0.0) {
