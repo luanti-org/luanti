@@ -323,8 +323,8 @@ local scroll_fs =
 --style_type[label;border=;bgcolor=]
 --label[0.75,2;Reset]
 
-local autoscroll_fs =
-	"label[0.5,0.5;Auto-Scroll Test - Tab through buttons to test auto-scroll centering]" ..
+local focus_fs =
+	"label[0.5,0.5;Test focus outline styling and auto-scroll centering]" ..
 	"label[0.5,1;Vertical scroll container:]" ..
 	"scroll_container[0.5,1.5;5.5,5;autoscroll_v;vertical]" ..
 		"button[0,0;5,1;asv_btn1;Button 1]" ..
@@ -349,7 +349,46 @@ local autoscroll_fs =
 		"button[12,0;3,1;ash_btn5;Btn5]" ..
 	"scroll_container_end[]" ..
 	"scrollbaroptions[max=105]" ..
-	"scrollbar[7,2.7;4.5,0.3;horizontal;autoscroll_h;0]"
+	"scrollbar[7,2.7;4.5,0.3;horizontal;autoscroll_h;0]" ..
+	"label[7,4;This precedes styling and stays white:]" ..
+	"button[7,4.5;4,1;outline_before_style;Before style]" ..
+	"label[0.5,7;Focus outline styling:]" ..
+	"style[outline_ht:focused_visible; outline_color=Red]" ..
+	"style[outline_ta:focused_visible; outline_color=Red]" ..
+	"style[outline_th:focused_visible; outline_color=Red]" ..
+	"style[outline_btn_cr:focused_visible; outline_color=Red]" ..
+	"style[outline_btn_cg:focused_visible; outline_color=Green]" ..
+	"style[outline_btn_cb:focused_visible; outline_color=Blue]" ..
+	"style[outline_btn_w4:focused_visible; outline_width=4]" ..
+	"style[outline_btn_w1:focused_visible; outline_width=1]" ..
+	"style[outline_btn_w6:focused_visible; outline_width=18]" ..
+	"style[outline_btn_o-2:focused_visible; outline_offset=-2]" ..
+	"style[outline_btn_o1:focused_visible; outline_offset=1]" ..
+	"style[outline_btn_o4:focused_visible; outline_offset=4]" ..
+	"style[maintabs:focused_visible; outline_color=White]" ..
+	"button[0.5,7.5;3,1;outline_btn_cr;Red outline]" ..
+	"button[4.5,7.5;3,1;outline_btn_cg;Green outline]" ..
+	"button[8.5,7.5;3,1;outline_btn_cb;Blue outline]" ..
+	"button[0.5,9;3,1;outline_btn_w4;4px outline]" ..
+	"button[4.5,9;3,1;outline_btn_w1;1px outline]" ..
+	"button[8.5,9;3,1;outline_btn_w6;18px outline]" ..
+	"button[0.5,10.5;3,1;outline_btn_o-2;-2px offset]" ..
+	"button[4.5,10.5;3,1;outline_btn_o1;1px offset]" ..
+	"button[8.5,10.5;3,1;outline_btn_o4;4px offset]" ..
+	"label[0.5,12;Sub-element outline (red via element-name styles):]" ..
+	"style[*:focused_visible; outline_color=Yellow]" ..
+	"hypertext[0.5,12.5;3.5,2.5;outline_ht;" ..
+		"<big><b>Hypertext scrollbar test</b></big>\n" ..
+		"Line 1\nLine 2\nLine 3\nLine 4\nLine 5\n" ..
+		"Line 6\nLine 7\nLine 8\nLine 9\nLine 10\n" ..
+		"Line 11\nLine 12\nLine 13\nLine 14\nLine 15\n" ..
+		"Tab into the scrollbar on the right.]" ..
+	"textarea[4.5,12.5;3,2.5;outline_ta;Textarea;Tab into this textarea area.]" ..
+	"tabheader[8.5,12.5;3,0.65;outline_th;" ..
+		"Alpha,Beta,Gamma,Delta,Epsilon,Zeta,Eta,Theta;1;false;false]" ..
+	"label[8.5,13.2;Tab into the left/right buttons.]" ..
+	"checkbox[8.5,14;outline_star;Yellow outline from * selector;false]"
+
 
 local tooltip_fs = [[
 	box[1,2;1,1;#ff000080]
@@ -698,9 +737,9 @@ mouse control = true]
 		"formspec_version[7]size[12,13]" ..
 		scroll_fs,
 
-	-- Autoscroll
-		"formspec_version[7]size[12,13]" ..
-		autoscroll_fs,
+	-- Focus
+		"formspec_version[7]size[12,16]" ..
+		focus_fs,
 
 	-- Sound
 		[[
@@ -787,7 +826,7 @@ local function show_test_formspec(pname)
 		page = page()
 	end
 
-	local fs = page .. "tabheader[0,0;11,0.65;maintabs;Real Coord,Styles,Noclip,Table,Hypertext,Tabs,Invs,Window,Anim,Model,ScrollC,Autoscroll,Sound,Background,Unsized,Tooltip,Tooltip+Listcolors,Listimages,Text Alignment;" .. page_id .. ";false;false]"
+	local fs = page .. "tabheader[0,0;11,0.65;maintabs;Real Coord,Styles,Noclip,Table,Hypertext,Tabs,Invs,Window,Anim,Model,ScrollC,Focus,Sound,Background,Unsized,Tooltip,Tooltip+Listcolors,Listimages,Text Alignment;" .. page_id .. ";false;false]"
 
 	core.show_formspec(pname, "testformspec:formspec", fs)
 end

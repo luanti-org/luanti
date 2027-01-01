@@ -130,6 +130,9 @@ class GUIFormSpecMenu : public GUIModalMenu
 		gui::ECURSOR_ICON fcursor_icon;
 		std::string sound;
 		f32 aux_f32 = 0;
+		video::SColor outline_color = video::SColor(0xFFFFFFFF);
+		s32 outline_width = 2;
+		s32 outline_offset = 0;
 	};
 
 	struct TooltipSpec
@@ -344,6 +347,8 @@ protected:
 			const std::string &name="", const std::string &parent_type="");
 	std::array<StyleSpec, StyleSpec::NUM_STATES> getStyleForElement(const std::string &type,
 			const std::string &name="", const std::string &parent_type="");
+	void setFocusOutlineStyle(FieldSpec &spec, const std::string &type,
+			const std::string &name, const std::string &parent_type="");
 
 	v2s32 padding;
 	v2f32 spacing;
