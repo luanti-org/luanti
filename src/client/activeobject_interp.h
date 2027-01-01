@@ -8,7 +8,7 @@
 #include <optional>
 
 #include "irr_v3d.h"
-#include "irrlichttypes.h"
+#include "irr_types.h"
 
 /// A position/rotation/velocity sample received from the server for
 /// remote-object interpolation.
