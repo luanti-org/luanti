@@ -83,8 +83,6 @@ struct NextSize_<char> {
 	using Type = std::conditional_t<std::is_signed_v<char>, int_fast16_t, uint_fast16_t>;
 };
 
-// Make the macro normal instead of having `Larger` be __VA_ARGS__ to incorporate the above,
-// so it's more understandable
 #define MAKE_NEXT_SIZE(TypeName, Larger) \
 	template<> \
 	struct NextSize_<TypeName> { \
