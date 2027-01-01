@@ -81,6 +81,8 @@ public:
 	static void Register(lua_State *L);
 
 	static const char className[];
+
+	Noise *getNoise() { return noise; }
 };
 
 /*

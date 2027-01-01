@@ -5,6 +5,7 @@
 #include "lua_api/l_mapgen.h"
 #include "lua_api/l_internal.h"
 #include "lua_api/l_vmanip.h"
+#include "lua_api/l_noise.h"
 #include "common/c_converter.h"
 #include "common/c_content.h"
 #include "common/helper.h"
@@ -14,6 +15,8 @@
 #include "servermap.h"
 #include "emerge_internal.h"
 #include "map_settings_manager.h"
+#include "noise.h"
+#include "voxel.h"
 #include "mapgen/mg_biome.h"
 #include "mapgen/mg_ore.h"
 #include "mapgen/mg_decoration.h"
@@ -458,6 +461,16 @@ static size_t get_biome_list(lua_State *L, int index,
 	});
 
 	return fail_count;
+}
+
+
+void read_mapgen_edges(lua_State *L, int idx, const VoxelArea &area, v3s16 &pmin, v3s16 &pmax)
+{
+	pmin = lua_istable(L, idx) ? check_v3s16(L, idx) :
+			area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
+	pmax = lua_istable(L, idx+1) ? check_v3s16(L, idx+1) :
+			area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
+	sortBoxVerticies(pmin, pmax);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -1575,7 +1588,7 @@ int ModApiMapgen::l_clear_registered_schematics(lua_State *L)
 }
 
 
-// generate_ores(vm, p1, p2)
+// generate_ores(vm, p1, p2, use_mapgen_biomes)
 int ModApiMapgen::l_generate_ores(lua_State *L)
 {
 	NO_MAP_LOCK_REQUIRED;
@@ -1585,29 +1598,58 @@ int ModApiMapgen::l_generate_ores(lua_State *L)
 		return 0;
 
 	OreManager *oremgr;
-	if (auto mg = getMapgen(L))
+	Mapgen *mgp = nullptr;
+	bool use_mapgen_biomes = readParam<bool>(L, 4, false);
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	if (auto mg = getMapgen(L)) {
+		// If we're inside an 'on_generated' callback: use this instance.
 		oremgr = mg->m_emerge->oremgr;
-	else
+		if (use_mapgen_biomes)
+			mgp = mg;
+	} else {
+		// Lua-initiated map modifications
 		oremgr = emerge->oremgr;
+	}
 
-	Mapgen mg;
-	// Intentionally truncates to s32, see Mapgen::Mapgen()
-	mg.seed = (s32)emerge->mgparams->seed;
-	mg.vm   = checkObject<LuaVoxelManip>(L, 1)->vm;
-	mg.ndef = emerge->ndef;
+	Mapgen mg_tmp;
+	if (!mgp) {
+		mgp = &mg_tmp;
+		// Intentionally truncates to s32, see Mapgen::Mapgen()
+		mg_tmp.seed = (s32)emerge->mgparams->seed;
+		mg_tmp.vm = vm;
+		mg_tmp.ndef = emerge->ndef;
+	}
 
-	v3s16 pmin = lua_istable(L, 2) ? check_v3s16(L, 2) :
-			mg.vm->m_area.MinEdge + v3s16(1,1,1) * MAP_BLOCKSIZE;
-	v3s16 pmax = lua_istable(L, 3) ? check_v3s16(L, 3) :
-			mg.vm->m_area.MaxEdge - v3s16(1,1,1) * MAP_BLOCKSIZE;
-	sortBoxVerticies(pmin, pmax);
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
 
-	if (!mg.vm->m_area.contains(VoxelArea(pmin, pmax)))
-		throw LuaError("Specified voxel area out of VoxelManipulator bounds");
+	if (use_mapgen_biomes) {
+		if (!mgp->biomemap)
+			throw LuaError("use_mapgen_biomes specified outside a "
+					"map generation context");
 
-	u32 blockseed = Mapgen::getBlockSeed(pmin, mg.seed);
+		const VoxelArea &area = mgp->vm->m_area;
+		const v3s16
+				required_pmin = area.MinEdge + MAP_BLOCKSIZE,
+				required_pmax = area.MaxEdge - MAP_BLOCKSIZE;
+		if (pmin != required_pmin || pmax != required_pmax)
+			throw LuaError("use_mapgen_biomes requires extents matching chunk area");
+	} else {
+		if (!vm->m_area.contains(VoxelArea(pmin, pmax)))
+			throw LuaError("Specified voxel area out of VoxelManipulator bounds");
+	}
 
-	oremgr->placeAllOres(&mg, blockseed, pmin, pmax);
+	const u32 blockseed = Mapgen::getBlockSeed(pmin, mgp->seed);
+
+	MMVManip *vm_old = mgp->vm;
+	mgp->vm = vm;
+	try {
+		oremgr->placeAllOres(mgp, blockseed, pmin, pmax);
+		mgp->vm = vm_old;
+	} catch (...) {
+		mgp->vm = vm_old;
+		throw;
+	}
 
 	return 0;
 }
@@ -1623,42 +1665,40 @@ int ModApiMapgen::l_generate_decorations(lua_State *L)
 		return 0;
 
 	DecorationManager *decomgr;
-	Mapgen mg, *mgp = nullptr;
+	Mapgen *mgp = nullptr;
 	bool use_mapgen_biomes = readParam<bool>(L, 4, false);
-	MMVManip *oldvm = nullptr, *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
 	if (auto mg = getMapgen(L)) {
+		// If we're inside an 'on_generated' callback: use this instance.
 		decomgr = mg->m_emerge->decomgr;
-		if (use_mapgen_biomes) {
+		if (use_mapgen_biomes)
 			mgp = mg;
-			oldvm = mgp->vm;
-			if (!oldvm) {
-				goto no_vm;
-			}
-		}
 	} else {
-		if (use_mapgen_biomes) {
-			no_vm:
-			throw LuaError("use_mapgen_biomes specified outside a "
-				       "map generation context");
-		}
+		// Lua-initiated map modification
 		decomgr = emerge->decomgr;
 	}
+
+	Mapgen mg_tmp;
 	if (!mgp) {
-		mgp = &mg;
+		mgp = &mg_tmp;
 		// Intentionally truncates to s32, see Mapgen::Mapgen()
-		mg.seed = (s32)emerge->mgparams->seed;
-		mg.ndef = emerge->ndef;
+		mg_tmp.seed = (s32)emerge->mgparams->seed;
+		mg_tmp.vm = vm;
+		mg_tmp.ndef = emerge->ndef;
 	}
 
-	const v3s16 default_pmin = vm->m_area.MinEdge + MAP_BLOCKSIZE,
-				default_pmax = vm->m_area.MaxEdge - MAP_BLOCKSIZE;
-	v3s16 pmin = lua_istable(L, 2) ? check_v3s16(L, 2) : default_pmin;
-	v3s16 pmax = lua_istable(L, 3) ? check_v3s16(L, 3) : default_pmax;
-	sortBoxVerticies(pmin, pmax);
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
+
 	if (use_mapgen_biomes) {
-		assert(oldvm);
-		const v3s16 required_pmin = oldvm->m_area.MinEdge + MAP_BLOCKSIZE,
-			required_pmax = oldvm->m_area.MaxEdge - MAP_BLOCKSIZE;
+		if (!mgp->biomemap)
+			throw LuaError("use_mapgen_biomes specified outside a "
+					"map generation context");
+
+		const VoxelArea &area = mgp->vm->m_area;
+		const v3s16
+				required_pmin = area.MinEdge + MAP_BLOCKSIZE,
+				required_pmax = area.MaxEdge - MAP_BLOCKSIZE;
 		if (pmin != required_pmin || pmax != required_pmax)
 			throw LuaError("use_mapgen_biomes requires extents matching chunk area");
 	} else {
@@ -1666,16 +1706,81 @@ int ModApiMapgen::l_generate_decorations(lua_State *L)
 			throw LuaError("Specified voxel area out of VoxelManipulator bounds");
 	}
 
-	u32 blockseed = Mapgen::getBlockSeed(pmin, mg.seed);
+	const u32 blockseed = Mapgen::getBlockSeed(pmin, mgp->seed);
 
+	MMVManip *vm_old = mgp->vm;
 	mgp->vm = vm;
 	try {
 		decomgr->placeAllDecos(mgp, blockseed, pmin, pmax);
+		mgp->vm = vm_old;
 	} catch (...) {
-		mgp->vm = oldvm;
+		mgp->vm = vm_old;
 		throw;
 	}
-	mgp->vm = oldvm;
+
+	return 0;
+}
+
+
+// generate_biomes(vm, p1, p2, [noise_filler_depth])
+int ModApiMapgen::l_generate_biomes(lua_State *L)
+{
+	NO_MAP_LOCK_REQUIRED;
+
+	auto *mg_current = getMapgen(L);
+	if (!mg_current)
+		throw LuaError("Must be called in a on_generated callback only!");
+
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MapgenBasic mg(mg_current, vm);
+
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
+	pmin -= v3s16(0,1,0);
+	v3s16 psize = pmax - pmin + v3s16(1,1,1);
+
+	if (psize.X != (s16)mg_current->csize.X ||
+			psize.Z > (s16)mg_current->csize.Z)
+		throw LuaError("generate_biomes: X/Z extent must match"
+				" mapgen chunk size");
+
+	mg.biomegen->calcBiomeNoise(pmin);
+
+	if (lua_isuserdata(L, 4)) {
+		LuaValueNoiseMap *nmap = checkObject<LuaValueNoiseMap>(L, 4);
+		Noise *noise = nmap->getNoise();
+		if ((s16)noise->sx == psize.X && (s16)noise->sz >= psize.Z)
+			mg.setNoiseFillerDepth(noise);
+		else
+			warningstream << "generate_biomes: size of noisemap is inconsistent"
+					" with chunk size, noise will not be used" << std::endl;
+	}
+
+	mg.setExtent(pmin, pmax);
+	mg.generateBiomes();
+
+	return 0;
+}
+
+
+// generate_biome_dust(vm, p1, p2)
+int ModApiMapgen::l_generate_biome_dust(lua_State *L)
+{
+	NO_MAP_LOCK_REQUIRED;
+
+	auto *mg_current = getMapgen(L);
+	if (!mg_current)
+		throw LuaError("Must be called in a on_generated callback only!");
+
+	MMVManip *vm = checkObject<LuaVoxelManip>(L, 1)->vm;
+	MapgenBasic mg(mg_current, vm);
+
+	v3s16 pmin, pmax;
+	read_mapgen_edges(L, 2, vm->m_area, pmin, pmax);
+	pmax -= v3s16(0,1,0);
+
+	mg.setExtent(pmin, pmax);
+	mg.dustTopNodes();
 
 	return 0;
 }
@@ -2106,6 +2211,8 @@ void ModApiMapgen::Initialize(lua_State *L, int top)
 
 	API_FCT(generate_ores);
 	API_FCT(generate_decorations);
+	API_FCT(generate_biomes);
+	API_FCT(generate_biome_dust);
 	API_FCT(create_schematic);
 	API_FCT(place_schematic);
 	API_FCT(place_schematic_on_vmanip);
@@ -2136,6 +2243,8 @@ void ModApiMapgen::InitializeEmerge(lua_State *L, int top)
 
 	API_FCT(generate_ores);
 	API_FCT(generate_decorations);
+	API_FCT(generate_biomes);
+	API_FCT(generate_biome_dust);
 	API_FCT(place_schematic_on_vmanip);
 	API_FCT(spawn_tree_on_vmanip);
 	API_FCT(serialize_schematic);

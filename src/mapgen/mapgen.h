@@ -283,6 +283,7 @@ private:
 class MapgenBasic : public Mapgen {
 public:
 	MapgenBasic(int mapgenid, MapgenParams *params, EmergeParams *emerge);
+	MapgenBasic(Mapgen *mg, MMVManip *vm);
 	virtual ~MapgenBasic();
 
 	virtual void generateBiomes();
@@ -291,6 +292,9 @@ public:
 	virtual void generateCavesRandomWalk(s16 max_stone_y, s16 large_cave_ymax);
 	virtual bool generateCavernsNoise(s16 max_stone_y);
 	virtual void generateDungeons(s16 max_stone_y);
+
+	void setNoiseFillerDepth(Noise *new_noise) { noise_filler_depth = new_noise; }
+	void setExtent(v3s16 nmin, v3s16 nmax) { node_min = nmin; node_max = nmax; }
 
 protected:
 	BiomeManager *m_bmgr = nullptr;
