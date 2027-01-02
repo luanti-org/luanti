@@ -37,7 +37,8 @@ public:
 			const PlayerHPChangeReason &reason);
 	void on_playerReceiveFields(ServerActiveObject *player,
 			const std::string &formname, const StringMap &fields);
-	void on_authplayer(const std::string &name, const std::string &ip, bool is_success);
+	bool on_authplayer(const std::string &name, const std::string &ip, bool is_success,
+			std::string *reason = nullptr);
 
 	// Player inventory callbacks
 	// Return number of accepted items to be moved

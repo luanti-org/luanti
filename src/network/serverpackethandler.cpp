@@ -1491,7 +1491,11 @@ void Server::handleCommand_FirstSrp(NetworkPacket* pkt)
 		m_script->createAuth(playername, encpwd);
 		client->setEncryptedPassword(encpwd);
 
-		m_script->on_authplayer(playername, addr_s, true);
+		std::string reason;
+		if (m_script->on_authplayer(playername, addr_s, true, &reason)) {
+			DenyAccess(peer_id, SERVER_ACCESSDENIED_CUSTOM_STRING, reason);
+			return;
+		}
 		acceptAuth(peer_id, false);
 	} else {
 		if (cstate < CS_SudoMode) {
@@ -1715,7 +1719,11 @@ void Server::handleCommand_SrpBytesM(NetworkPacket* pkt)
 		client->create_player_on_auth_success = false;
 	}
 
-	m_script->on_authplayer(playername, addr_s, true);
+	std::string reason;
+	if (m_script->on_authplayer(playername, addr_s, true, &reason)) {
+		DenyAccess(peer_id, SERVER_ACCESSDENIED_CUSTOM_STRING, reason);
+		return;
+	}
 	acceptAuth(peer_id, wantSudo);
 }
 
