@@ -34,8 +34,9 @@ read_globals = {
 	"Rotation",
 
 	string = {fields = {"split", "trim"}},
-	table  = {fields = {"copy", "getn", "indexof", "insert_all", "key_value_swap"}},
-	math   = {fields = {"hypot", "round"}},
+	table = {fields = {"copy", "getn", "indexof", "insert_all", "key_value_swap"}},
+	math = {fields = {"hypot", "round"}},
+	package = {fields = {"loaders"}},
 }
 
 globals = {
