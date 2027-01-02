@@ -21,6 +21,7 @@
 #include "fontengine.h"
 #include "script/scripting_client.h"
 #include "gettext.h"
+#include "itemdef.h"
 
 #include <ICameraSceneNode.h>
 #include <IGUIFont.h>
@@ -183,7 +184,8 @@ void Camera::step(f32 dtime)
 	}
 
 	if (m_digging_button != -1) {
-		f32 offset = dtime * 3.5f;
+		f32 offset = dtime * (m_digging_button == 1 ?
+			ItemDefinition::DEFAULT_HAND_ANIM_FREQ : m_digging_anim_freq);
 		float m_digging_anim_was = m_digging_anim;
 		m_digging_anim += offset;
 		if (m_digging_anim >= 1)
@@ -771,5 +773,9 @@ std::array<core::plane3d<f32>, 4> Camera::getFrustumCullPlanes() const
 void Camera::updateWieldedTool()
 {
 	m_wieldnode->setItem(m_wield_item_next, m_client);
+
+	m_digging_anim_freq = m_wield_item_next
+			.getDefinition(m_client->idef()).wield_dig_anim_freq;
+
 	m_wieldnode->setLightColorAndAnimation(m_player_light_color, m_client->getAnimationTime());
 }

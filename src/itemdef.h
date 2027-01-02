@@ -99,6 +99,8 @@ struct ItemDefinition
 	std::string palette_image; // If specified, the item will be colorized based on this
 	video::SColor color; // The fallback color of the node.
 	v3f wield_scale;
+	f32 wield_dig_anim_freq;
+	static constexpr f32 DEFAULT_HAND_ANIM_FREQ = 3.5f;
 
 	/*
 		Item stack and interaction properties

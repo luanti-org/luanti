@@ -8,6 +8,7 @@
 #include "inventory.h" // ItemStack
 #include "util/basic_macros.h"
 #include "util/numeric.h"
+#include "itemdef.h"
 #include <plane3d.h>
 #include <array>
 #include <vector>
@@ -247,6 +248,8 @@ private:
 	// If 0, left-click digging animation
 	// If 1, right-click digging animation
 	s32 m_digging_button = -1;
+
+	f32 m_digging_anim_freq = ItemDefinition::DEFAULT_HAND_ANIM_FREQ;
 
 	// Animation when changing wielded item
 	f32 m_wield_change_timer = 0.125f;
