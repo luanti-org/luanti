@@ -2775,6 +2775,8 @@ void Server::fillMediaCache()
 	// ordered in descending priority
 	paths.push_back(ScriptApiBase::getBuiltinLuaPath() + DIR_DELIM "locale");
 	fs::GetRecursiveDirs(paths,
+		g_settings->get("server_media_path"));
+	fs::GetRecursiveDirs(paths,
 		porting::path_user + DIR_DELIM "textures" DIR_DELIM "server");
 	fs::GetRecursiveDirs(paths,
 		m_gamespec.path + DIR_DELIM "textures");

@@ -649,11 +649,15 @@ The priority order for textures is as follows: (in increasing order, lowest firs
 * Client: `$path_share/textures/base/pack`
 * Server: mod-provided textures, in their `textures` directory
 * Server: game textures, in `<game path>/textures`
-* Server: `$path_share/textures/server`
+* Server: `$path_user/textures/server`
+* Server: path specified by the setting `server_media_path`
 * Server: `override.txt` in the path specified by the setting `texture_path`
 * Server: `override.txt` in `<game path>/textures`
 * Client: path specified by the setting `texture_path`
 * Client: `override.txt` in the path specified by the setting `texture_path`
+
+`server_media_path` can be used to specify another directory, which takes
+priority over the `server` pack.
 
 For details on texture packs, see [texture_packs.md](texture_packs.md).
 

@@ -2289,6 +2289,11 @@ kick_msg_shutdown (Shutdown message) string Server shutting down.
 #    A message to be displayed to all clients when the server crashes.
 kick_msg_crash (Crash message) string This server has experienced an internal error. You will now be disconnected.
 
+#    Path to a directory with media (e.g. textures) to be sent to clients.
+#    It takes priority over the default textures/server directory.
+#    This option is only read on server start.
+server_media_path (Server media path) path
+
 #    Whether to ask clients to reconnect after a (Lua) crash.
 #    Set this to true if your server is set up to restart automatically.
 ask_reconnect_on_crash (Ask to reconnect after crash) bool false
