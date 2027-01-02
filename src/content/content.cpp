@@ -79,6 +79,15 @@ void parseContentInfo(ContentSpec &spec)
 
 		if (conf.exists("textdomain"))
 			spec.textdomain = conf.get("textdomain");
+
+		if (conf.exists("version"))
+			spec.version = conf.get("version");
+
+		if (conf.exists("license"))
+			spec.license = conf.get("license");
+
+		if (conf.exists("website"))
+			spec.website = conf.get("website");
 	}
 
 	if (spec.name.empty())
