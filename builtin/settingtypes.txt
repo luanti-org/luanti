@@ -263,8 +263,12 @@ keymap_toggle_block_bounds (Toggle block bounds) key
 
 keymap_camera_mode (Toggle camera mode) key SYSTEM_SCANCODE_6
 
+#    Increases the viewing range by 10 nodes.
+#    Hold the sneak key to increase it by 100 nodes instead.
 keymap_increase_viewing_range_min (Increase view range) key SYSTEM_SCANCODE_46
 
+#    Decreases the viewing range by 10 nodes.
+#    Hold the sneak key to decrease it by 100 nodes instead.
 keymap_decrease_viewing_range_min (Decrease view range) key SYSTEM_SCANCODE_45
 
 #    Modifier key bind for closing your world.
